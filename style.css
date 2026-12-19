@@ -1,0 +1,308 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #0b1025;
+  color: white;
+  font:
+    16px "Nunito Variable",
+    sans-serif;
+}
+header div,
+section div,
+article {
+  width: min(86%, 1180px);
+  margin: auto;
+}
+header div,
+nav,
+strong,
+button,
+a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+header div {
+  height: 78px;
+}
+strong {
+  font-size: 26px;
+  font-weight: 950;
+}
+strong svg {
+  width: 36px;
+  height: 36px;
+  color: #ffd377;
+}
+nav {
+  margin: auto;
+  gap: 32px;
+  height: 100%;
+}
+button,
+a {
+  cursor: pointer;
+  background: none;
+  border: none;
+  color: inherit;
+  text-decoration: none;
+  font: inherit;
+  font-weight: 750;
+  padding: 0;
+}
+nav button {
+  color: #c7c8df;
+}
+nav a {
+  height: 100%;
+  border-bottom: 3px solid;
+}
+a,
+button:hover,
+span,
+small,
+[aria-pressed="true"] {
+  color: #ffd377;
+}
+button svg {
+  width: 20px;
+}
+.outline,
+.gold {
+  border: 1px solid #464961;
+  border-radius: 10px;
+  padding: 10px 17px;
+}
+#sound {
+  padding: 10px;
+}
+section {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+canvas,
+section:after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+  image-rendering: pixelated;
+}
+section:after {
+  content: "";
+  z-index: -1;
+  background:
+    linear-gradient(90deg, #090e29db, transparent 69%),
+    linear-gradient(transparent 83%, #0b1025);
+}
+section div {
+  padding: clamp(62px, 6vw, 108px) 0;
+}
+small {
+  font-weight: 950;
+  letter-spacing: 4px;
+}
+h1 {
+  font: clamp(32px, 4.6vw, 68px)/1.31 "Press Start 2P";
+  letter-spacing: -0.05em;
+  text-shadow:
+    0 5px #372251,
+    0 8px #15122b;
+  margin: 24px 0 16px;
+}
+p {
+  font-size: 18px;
+  margin: 0 0 30px;
+}
+.gold {
+  background: #ffd373;
+  color: #211b34;
+  border: none;
+  padding: 15px 22px;
+  box-shadow: 0 4px #bc7a42;
+  font-weight: 900;
+}
+.gold:hover {
+  background: #ffe29e;
+  color: #211b34;
+}
+article {
+  padding: 12px 0 50px;
+}
+h2 {
+  font-size: 24px;
+  font-weight: 900;
+}
+#cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 18px;
+}
+#cards button {
+  --accent: #66e1c4;
+  display: block;
+  text-align: left;
+  padding: 22px;
+  color: #afb6d3;
+  border-radius: 16px;
+  border: 1px solid #303753;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 9%, #131932),
+    #121831
+  );
+  font-size: 15px;
+  font-weight: 550;
+}
+#cards button:nth-child(2) {
+  --accent: #ff8796;
+}
+#cards button:nth-child(3) {
+  --accent: #ba9aff;
+}
+#cards button:last-child {
+  --accent: #ffca70;
+}
+#cards button:hover {
+  border-color: var(--accent);
+}
+#cards svg:first-child {
+  color: var(--accent);
+  width: 34px;
+  height: 34px;
+}
+#cards svg + svg,
+#close {
+  float: right;
+}
+b {
+  display: block;
+  color: white;
+  margin: 15px 0 4px;
+  font-size: 20px;
+}
+dialog {
+  background: #151b36;
+  color: white;
+  border: 1px solid #414766;
+  border-radius: 18px;
+  width: min(92%, 510px);
+  padding: 26px;
+}
+dialog::backdrop {
+  background: #070922bd;
+}
+dialog h2 {
+  margin-top: 0;
+}
+#close {
+  font-size: 26px;
+}
+textarea,
+input {
+  display: block;
+  width: 100%;
+  background: #090f24;
+  color: white;
+  padding: 12px;
+  border: 1px solid #454961;
+  border-radius: 8px;
+  font: inherit;
+  margin: 6px 0 14px;
+}
+textarea {
+  height: 120px;
+}
+label:only-of-type textarea {
+  height: 270px;
+}
+dialog p {
+  font-size: 14px;
+  color: #c4c9e2;
+  margin-bottom: 10px;
+}
+dialog button {
+  display: inline-block;
+  margin: 3px;
+}
+output {
+  display: block;
+  font-size: 32px;
+  color: #ffd377;
+}
+@media (max-width: 900px) {
+  #cards {
+    grid-template-columns: 1fr 1fr;
+  }
+  nav {
+    display: none;
+  }
+  strong {
+    margin-right: auto;
+  }
+  canvas {
+    width: 900px;
+    left: auto;
+    right: -90px;
+  }
+  section div {
+    padding: 65px 0;
+  }
+  p {
+    max-width: 320px;
+  }
+}
+@media (max-width: 600px) {
+  header div,
+  section div,
+  article {
+    width: 91%;
+  }
+  strong {
+    font-size: 20px;
+  }
+  header div {
+    height: 68px;
+    gap: 3px;
+  }
+  .outline {
+    padding: 8px;
+    font-size: 14px;
+  }
+  canvas {
+    height: 310px;
+    width: 740px;
+    right: -82px;
+  }
+  section:after {
+    background: linear-gradient(transparent 30%, #0b1025 68%);
+  }
+  section div {
+    padding: 202px 0 22px;
+  }
+  h1 {
+    font-size: 9vw;
+    margin: 16px 0;
+  }
+  p {
+    font-size: 16px;
+    margin-bottom: 20px;
+  }
+  #cards {
+    gap: 10px;
+  }
+  #cards button {
+    padding: 13px;
+    font-size: 13px;
+  }
+  b {
+    font-size: 17px;
+  }
+  h2 {
+    font-size: 21px;
+  }
+}

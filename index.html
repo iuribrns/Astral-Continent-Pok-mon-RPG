@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pt-BR">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Astral Continent • Pokémon RPG</title>
+  <header>
+    <div>
+      <strong><i data-lucide="orbit"></i>Astral</strong>
+      <nav>
+        <a href="#">Início</a><button data-page="0">Atlas</button
+        ><button data-page="1">Pokédex</button
+        ><button data-page="2">Diário</button>
+      </nav>
+      <button id="sound" aria-label="Som ambiente" aria-pressed="false">
+        <i data-lucide="volume-x"></i></button
+      ><button class="outline" data-page="4">
+        <i data-lucide="contact"></i>Minha ficha
+      </button>
+    </div>
+  </header>
+  <main>
+    <section>
+      <canvas width="600" height="230"></canvas>
+      <div>
+        <small>✦ &nbsp; POKÉMON RPG</small>
+        <h1>Astral<br /><span>Continent</span></h1>
+        <p>Um continente de mistérios. Uma jornada entre amigos.</p>
+        <button class="gold" data-page="0">
+          <i data-lucide="compass"></i>Explorar continente
+          <i data-lucide="arrow-right"></i>
+        </button>
+      </div>
+    </section>
+    <article>
+      <h2>Ferramentas da mesa</h2>
+      <div id="cards"></div>
+    </article>
+  </main>
+  <dialog>
+    <button id="close" aria-label="Fechar">×</button>
+    <h2 id="title"></h2>
+    <div id="body"></div>
+  </dialog>
+  <script type="module" src="./main.js"></script>
+</html>
