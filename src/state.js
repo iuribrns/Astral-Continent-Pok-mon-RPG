@@ -1,3 +1,5 @@
+import { rule } from "./policy";
+import { persist, retrieve } from "./archive";
 import { reactive, ref, shallowRef, computed, watch, nextTick } from "vue";
 import { config, uid, record, blank, sheetSchema, configSchema } from "./model";
 import { calculate } from "./stats";
@@ -84,6 +86,9 @@ export const db = shallowRef(),
   busy = ref(false);
 export const app = reactive({
   sheets: [],
+  world: {},
+  views: {},
+  cards: [],
   config: config(),
   rev: 0,
   user: null,
@@ -233,8 +238,14 @@ export function match(x, q) {
     x.forms?.some((f) => norm(f.slug).includes(k) || norm(f.name).includes(k))
   );
 }
+export const national = computed(
+  () =>
+    gm.value ||
+    (!app.config.fog &&
+      rule(app.config, app.user?.id, "Consultar Nacional") === "Livre"),
+);
 export function permitted(x) {
-  return gm.value || !app.config.fog || !!sheet.value?.dex[x.id]?.state;
+  return national.value || !!sheet.value?.dex[x.id]?.state;
 }
 export function seen(sid, state, fid) {
   if (!sheet.value) return go("criar");
@@ -261,25 +272,36 @@ export function select(id, to = "ficha") {
   localStorage["astral:active:" + scope()] = id;
   go(to);
 }
-export async function sync(initial = false) {
+export async function sync(initial = false, force = false) {
   const data = await api("state");
   if (!initial && app.rev > data.rev) return;
-  if (!initial && (busy.value || status.value.startsWith("Falha"))) return;
+  if (!force && !initial && (busy.value || status.value.startsWith("Falha")))
+    return;
   if (!initial) {
     data.sheets = data.sheets.map(
       (s) => app.sheets.find((x) => x.id === s.id && s.rev <= x.rev) || s,
     );
     if (data.rev === app.rev) data.config = app.config;
   }
+  if (
+    !force &&
+    !initial &&
+    data.sheets.some(
+      (s) => s.id === sheet.value?.id && s.rev > sheet.value.rev,
+    ) &&
+    document.activeElement?.matches("input,textarea,select")
+  )
+    return;
   const prev = sheet.value,
     oldConfig = app.config;
   Object.assign(app, data);
   if (prev !== sheet.value || oldConfig !== app.config) refreshed.value++;
   if (initial) {
+    status.value = "Sincronizado com a campanha";
     active.value = localStorage["astral:active:" + scope()] || "";
     const draft = sessionStorage["pending:" + scope()];
     if (draft) {
-      pending = JSON.parse(draft);
+      pending = await retrieve(draft);
       if (pending.sheet) {
         app.sheets = [
           ...app.sheets.filter((x) => x.id !== pending.sheet.id),
@@ -316,27 +338,57 @@ async function commit() {
     if (pending.sheet) sheetSchema.parse(pending.sheet);
     if (pending.config) configSchema.parse(pending.config);
     if (cloud.value) {
-      await api("save", pending);
+      const reply = await api("save", pending);
+      if (reply.queued) {
+        sessionStorage.removeItem("pending:" + scope());
+        await sync(true);
+        pending = null;
+        refreshed.value++;
+        status.value = "Aguardando aprovação";
+        notify("Solicitação enviada ao mestre.");
+        go("campanha");
+        return false;
+      }
       if (pending.sheet) pending.sheet.rev = (pending.sheet.rev || 0) + 1;
       if (pending.config) app.rev++;
+      if (pending.sheet && !app.views[pending.sheet.id])
+        sync(false, true).catch(fail);
     } else {
       if (localSnapshot !== localStorage[localKey])
         throw Error(
           "Outra aba salvou alterações. Exporte seu rascunho antes de recarregar.",
         );
-      const next = JSON.stringify({ sheets: app.sheets, config: app.config });
+      const next = await persist({
+        version: 2,
+        sheets: app.sheets,
+        config: app.config,
+        world: app.world,
+      });
+      if (localSnapshot !== localStorage[localKey])
+        throw Error("Outra aba alterou esta ficha.");
       localStorage[localKey] = next;
       localSnapshot = next;
     }
     if (cloud.value) sessionStorage.removeItem("pending:" + scope());
     pending = null;
-    status.value = "Salvo";
+    status.value = cloud.value
+      ? "Sincronizado com a campanha"
+      : "Neste dispositivo";
     return true;
   } catch (e) {
     status.value = "Falha ao salvar";
+    if (cloud.value && e.message.startsWith("Ação bloqueada")) {
+      sessionStorage.removeItem("pending:" + scope());
+      pending = null;
+      await sync(true);
+      refreshed.value++;
+      status.value = "Alteração bloqueada";
+      notify(e.message);
+      return false;
+    }
     if (cloud.value)
       try {
-        sessionStorage["pending:" + scope()] = JSON.stringify(pending);
+        sessionStorage["pending:" + scope()] = await persist(pending);
       } catch {
         notify("Exporte o rascunho antes de fechar.");
       }
@@ -369,11 +421,17 @@ export async function init() {
           !status.value.startsWith("Falha")
         )
           sync().catch(fail);
-      }, 15000);
+      }, 5000);
     } else {
-      if (localStorage[localKey])
-        Object.assign(app, JSON.parse(localStorage[localKey]));
-      else if (
+      if (localStorage[localKey]) {
+        const old = await retrieve(localStorage[localKey]);
+        if (!old.version) await persist({}, localSnapshot);
+        for (const s of old.sheets) sheetSchema.parse(s);
+        configSchema.parse(old.config);
+        app.sheets = old.sheets;
+        app.config = old.config;
+        app.world = old.world || {};
+      } else if (
         [
           "Treinador",
           "Equipe Pokémon",
@@ -404,6 +462,7 @@ export async function init() {
       }
       active.value = localStorage["astral:active:local"] || "";
     }
+    if (!cloud.value) status.value = "Neste dispositivo";
     ready.value = true;
   } catch (e) {
     error.value = "Não foi possível abrir o caderno. " + e.message;
@@ -429,7 +488,21 @@ export async function photo(file, crop = false, zoom = 1, x = 50, y = 50) {
     file.size > 5000000
   )
     throw Error("Escolha PNG, JPEG ou WebP de até 5 MB.");
-  const img = await createImageBitmap(file);
+  const b = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const sig = String.fromCharCode(...b);
+  const actual =
+    b[0] === 255 && b[1] === 216 && b[2] === 255
+      ? "image/jpeg"
+      : sig.startsWith("\x89PNG\r\n\x1a\n")
+        ? "image/png"
+        : sig.startsWith("RIFF") && sig.slice(8) === "WEBP"
+          ? "image/webp"
+          : null;
+  if (actual !== file.type)
+    throw Error("Formato da imagem não corresponde ao arquivo.");
+  const img = await createImageBitmap(file).catch(() => {
+    throw Error("Não foi possível abrir a imagem.");
+  });
   const c = document.createElement("canvas");
   const w = img.width,
     h = img.height,
@@ -453,4 +526,30 @@ export async function photo(file, crop = false, zoom = 1, x = 50, y = 50) {
   if (url.length > 250000)
     throw Error("A imagem ainda está grande demais. Reduza a resolução.");
   return url;
+}
+
+export async function saveLocalWorld(snapshot, restore = false) {
+  if (busy.value || pending || localStorage[localKey] !== localSnapshot)
+    throw Error("Conflito local. Recarregue antes de continuar.");
+  busy.value = true;
+  try {
+    const next = await persist({ version: 2, config: app.config, ...snapshot });
+    if (localStorage[localKey] !== localSnapshot)
+      throw Error("Outra aba alterou esta ficha.");
+    localStorage[localKey] = next;
+    localSnapshot = next;
+    if (restore) {
+      app.config = snapshot.config;
+      app.sheets = snapshot.sheets;
+      refreshed.value++;
+    } else
+      snapshot.sheets.forEach((s, i) => {
+        if (JSON.stringify(s) !== JSON.stringify(app.sheets[i]))
+          Object.assign(app.sheets[i], s);
+      });
+    app.world = snapshot.world;
+    status.value = "Neste dispositivo";
+  } finally {
+    busy.value = false;
+  }
 }

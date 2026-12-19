@@ -1,0 +1,174 @@
+import { spawn } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
+});
+const errors = [];
+const child = spawn(process.execPath, ["server/start.js"], {
+  env: {
+    ...process.env,
+    HOST: "127.0.0.1",
+    FIRST_INVITE: "bootstrap-teste",
+    DB_FILE: ":memory:",
+    PORT: "4389",
+  },
+  stdio: "inherit",
+});
+try {
+  await delay(1200);
+  assert.equal(child.exitCode, null);
+  async function open(name, code) {
+    const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    p.setDefaultTimeout(8500);
+    p.on("pageerror", (e) => errors.push(e.message));
+    p.on("dialog", (d) => d.accept());
+    await p.route("https://raw.githubusercontent.com/**", (r) => r.abort());
+    await p.goto("http://127.0.0.1:4389");
+    if (code) await p.getByText("Tenho um convite").click();
+    await p.getByLabel("Usuário").fill(name);
+    await p.getByLabel("Senha").fill("exemplo-de-conta");
+    if (code) await p.getByLabel("Convite", { exact: true }).fill(code);
+    await p.locator("form .primary").click();
+    await p.waitForSelector("header");
+    return p;
+  }
+  const g = await open("Mestre", "bootstrap-teste");
+  const route = (p, path) =>
+    p.evaluate((x) => {
+      location.hash = x;
+    }, path);
+  await route(g, "campanha/mestre");
+  async function add(name) {
+    await g.getByText("Gerar convite individual").click();
+    const code = await g.locator("code").last().innerText();
+    const p = await open(name, code);
+    await p.getByPlaceholder("Ex. Yuri").fill(name);
+    await p.getByText("Escolher Wimpod").click();
+    if (name === "Yuri") {
+      await p.getByText(/Aparência e galeria/).click();
+      const buffer = await p.screenshot({
+        clip: { x: 0, y: 0, width: 80, height: 160 },
+      });
+      await p
+        .locator("input[type=file]")
+        .first()
+        .setInputFiles({ name: "foto.png", mimeType: "image/png", buffer });
+      await p.locator(".portrait img").waitFor();
+    }
+    for (const t of [
+      "Continuar",
+      "Continuar",
+      "Revisar",
+      "Criar e abrir ficha",
+    ])
+      await p.getByRole("button", { name: t, exact: true }).click();
+    await p.waitForSelector(".mon");
+    await g.reload();
+    await g.waitForSelector("header");
+    return p;
+  }
+  const a = await add("Yuri"),
+    b = await add("Lia");
+  await route(g, "mestre/narrativa");
+  await g.getByLabel("Yuri", { exact: true }).check();
+  await g.getByRole("button", { name: "Pista", exact: true }).click();
+  await g.getByLabel("Nome do registro").fill("Rastro individual");
+  await g.getByLabel("Texto para os jogadores").fill("Pista visível");
+  await g.getByLabel("Planejamento secreto").fill("Parte secreta");
+  await g.getByText("Revelar aos jogadores").click();
+  await g.getByText("Editar", { exact: true }).waitFor();
+  await route(a, "campanha/mural");
+  await route(b, "campanha/mural");
+  await a.getByRole("heading", { name: "Rastro individual" }).waitFor();
+  assert(!(await b.getByText("Rastro individual").count()));
+  assert(!(await a.getByText("Parte secreta").count()));
+  const a2 = await open("Yuri");
+  await a2.locator(".profile .portrait img").waitFor();
+  await route(a2, "mestre/painel");
+  await a2.getByText(/Página não encontrada/).waitFor();
+  async function request(page, event) {
+    const result = await page.evaluate(async (event) => {
+      const response = await fetch("./api", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + sessionStorage.astralToken,
+        },
+        body: JSON.stringify({
+          action: event ? "world" : "state",
+          request: crypto.randomUUID(),
+          event,
+        }),
+      });
+      return response.json();
+    }, event);
+    if (result.error) throw Error(result.error);
+    return result;
+  }
+  const players = [a, b];
+  const data = await Promise.all(players.map((p) => request(p)));
+  const targets = data.map((x) => x.sheets[0].id);
+  const prize = {
+    id: crypto.randomUUID(),
+    op: "reward",
+    kind: "Moedas",
+    qty: 100,
+    targets,
+    why: "Teste de concorrência",
+  };
+  async function oneSuccess(promises) {
+    const result = await Promise.allSettled(promises);
+    assert.equal(result.filter((r) => r.status === "fulfilled").length, 1);
+  }
+  await oneSuccess([request(g, prize), request(g, prize)]);
+  const id = crypto.randomUUID();
+  await request(g, {
+    op: "entry",
+    targets,
+    entry: {
+      id,
+      kind: "Loja",
+      title: "Teste",
+      sku: 17,
+      price: 50,
+      sell: 10,
+      stock: 1,
+    },
+  });
+  await oneSuccess(
+    players.map((p, i) =>
+      request(p, { op: "buy", person: targets[i], id, price: 50, qty: 1 }),
+    ),
+  );
+  const wild = crypto.randomUUID();
+  await request(g, {
+    op: "prepare",
+    id: wild,
+    mon: { ...data[0].sheets[0].team[0], id: crypto.randomUUID() },
+  });
+  await request(g, { op: "reveal", id: wild, targets, full: true });
+  await oneSuccess(
+    targets.map((person) =>
+      request(g, { op: "capture", id: wild, person, ball: 4 }),
+    ),
+  );
+  const after = await Promise.all(
+    players.map((p) => request(p).then((x) => x.sheets[0])),
+  );
+  assert.deepEqual(after.map((s) => s.team.length).sort(), [1, 2]);
+  assert.deepEqual(
+    after.map((s) => s.balance).sort((x, y) => x - y),
+    [50, 100],
+  );
+  assert(after.every((s) => s.balance === 100 - 50 * (s.bag[17] || 0)));
+  console.log("OK · concorrência HTTP para entrega, captura e última unidade");
+  assert.deepEqual(errors, []);
+  console.log(
+    "OK · 3 contas, nova sessão, upload privado, entrega individual, rota de mestre negada",
+  );
+} finally {
+  child.kill();
+  await browser.close();
+}

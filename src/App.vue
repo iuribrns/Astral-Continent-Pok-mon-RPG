@@ -1,4 +1,28 @@
 <script setup>
+import {
+  Bell,
+  Map,
+  ScrollText,
+  Settings,
+  Swords,
+  LayoutDashboard,
+} from "@lucide/vue";
+import { view } from "./session";
+import { gm } from "./state";
+import Master from "./Master.vue";
+const master = computed(() => page.value === "mestre" && gm.value);
+const masterNav = [
+  ["mestre/painel", "Painel", LayoutDashboard],
+  ["mestre/mundo", "Mundo", Map],
+  ["mestre/encontros", "Encontros", Swords],
+  ["mestre/personagens", "Personagens", Users],
+  ["mestre/narrativa", "Narrativa", ScrollText],
+  ["mestre/admin", "Administração", Settings],
+];
+const unread = computed(
+  () => view.value?.messages.filter((m) => !m.read).length || 0,
+);
+
 import { ref, computed, watch } from "vue";
 import {
   BookOpen,
@@ -142,13 +166,21 @@ init();
         ><span><Orbit /></span>
         <div>Astral<small>CONTINENT</small></div></a
       >
-      <nav>
+      <nav :class="{ master }">
         <a
-          v-for="[id, title, icon] in nav"
+          v-for="[id, title, icon] in master ? masterNav : nav"
           :key="id"
           :href="'#' + id"
-          :aria-current="tab === id ? 'page' : null"
-          ><component :is="icon" />{{ title }}</a
+          :aria-current="(master ? path : tab) === id ? 'page' : null"
+          ><component :is="icon" /><span
+            :class="{ long: title === 'Administração' }"
+            >{{ title }}</span
+          ><span
+            v-if="title === 'Administração'"
+            class="shortAdmin"
+            aria-hidden="true"
+            >Admin.</span
+          ></a
         >
       </nav>
       <div class="foot">
@@ -186,6 +218,13 @@ init();
           </div>
         </div>
         <div class="row">
+          <a class="topLore" v-if="!master" href="#lore">Lore</a>
+          <a
+            v-if="sheet && !master"
+            href="#campanha/mural"
+            aria-label="Notificações"
+            ><Bell /> {{ unread || "" }}</a
+          >
           <span
             class="status"
             v-if="status && !status.startsWith('Falha')"
@@ -202,6 +241,25 @@ init();
           </button>
         </div>
       </header>
+      <div class="worldBar" role="region" aria-label="Contexto da campanha">
+        <small
+          class="mobileStatus"
+          v-if="status && !status.startsWith('Falha')"
+          >{{ status }}</small><span v-if="view?.clock">{{
+          [
+            "Dia " + view.clock.day,
+            view.clock.hour,
+            view.clock.period,
+            view.clock.weather,
+            view.clock.region,
+            view.clock.place,
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        }}</span>
+        <a v-if="gm && !master" href="#mestre/painel">Visão do mestre</a
+        ><a v-if="master" href="#ficha">Visão do jogador</a>
+      </div>
       <div v-if="status.startsWith('Falha')" class="warning">
         {{ status }} <button @click="save()">Tentar novamente</button>
         <button @click="download(app.sheets, 'rascunhos-privados')">
@@ -212,8 +270,9 @@ init();
         :key="(sheet?.id || 'new') + refreshed"
         :inert="busy || (cloud && status.startsWith('Falha'))"
       >
+        <Master v-if="master" />
         <Trainer
-          v-if="
+          v-else-if="
             tab === 'ficha' || (!sheet && ['equipe', 'mochila'].includes(page))
           "
           :key="page"

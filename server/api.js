@@ -1,3 +1,7 @@
+import { pack } from "../src/archive.js";
+import { mediaStore } from "./media.js";
+import { card, command, project } from "../src/world.js";
+import { changes, rule } from "../src/policy.js";
 import { DatabaseSync } from "node:sqlite";
 import {
   randomBytes,
@@ -20,22 +24,40 @@ const token = () => randomBytes(32).toString("hex");
 const deny = (ok, message = "Acesso negado") => {
   if (!ok) throw Error(message);
 };
+function publicProfile(s) {
+  return {
+    portrait: s.photo,
+    origin: s.region,
+    group: s.team
+      .filter((m) => !m.box)
+      .map((m) => ({
+        id: m.id,
+        sid: m.sid,
+        nick: m.nick,
+        level: m.level,
+        memories: (m.memories || [])
+          .filter((a) => a.visibility === "Grupo")
+          .map(({ day, title, text, image }) => ({ day, title, text, image })),
+      })),
+  };
+}
 export function backend(file, bootstrap) {
   const db = new DatabaseSync(file);
   db.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
   const one = (q, ...args) => db.prepare(q).get(...args),
     many = (q, ...args) => db.prepare(q).all(...args),
     run = (q, ...args) => db.prepare(q).run(...args);
-  run("INSERT OR IGNORE INTO campaign VALUES(1,0,?)", JSON.stringify(config()));
+  const { encode, decode } = mediaStore(db);
+  run("INSERT OR IGNORE INTO campaign VALUES(1,0,?)", encode(config()));
   function get(id) {
     const row = one("SELECT * FROM sheets WHERE id=?", id);
     deny(row);
-    const s = JSON.parse(row.body);
+    const s = decode(row.body);
     s.rev = row.rev;
     s.team = many(
       "SELECT body FROM companions WHERE sheet=? ORDER BY rowid",
       id,
-    ).map((x) => JSON.parse(x.body));
+    ).map((x) => decode(x.body));
     s.bag = Object.fromEntries(
       many("SELECT * FROM inventory WHERE sheet=?", id).map((x) => [
         x.item,
@@ -45,7 +67,7 @@ export function backend(file, bootstrap) {
     s.dex = Object.fromEntries(
       many("SELECT * FROM progress WHERE sheet=?", id).map((x) => [
         x.species,
-        JSON.parse(x.body),
+        decode(x.body),
       ]),
     );
     return s;
@@ -64,7 +86,7 @@ export function backend(file, bootstrap) {
     if (
       !old &&
       !user.gm &&
-      !JSON.parse(one("SELECT body FROM campaign").body).allowStart
+      !decode(one("SELECT body FROM campaign").body).allowStart
     )
       deny(
         !rest.balance && !Object.keys(bag).length,
@@ -74,7 +96,7 @@ export function backend(file, bootstrap) {
       (old?.rev ?? 0) === rev,
       "Conflito de versão. Exporte o rascunho antes de recarregar.",
     );
-    const body = JSON.stringify({ ...rest, id });
+    const body = encode({ ...rest, id });
     if (!old) run("INSERT INTO sheets VALUES(?,?,?,1)", id, user.id, body);
     else run("UPDATE sheets SET body=?,rev=rev+1 WHERE id=?", body, id);
     for (const table of ["companions", "inventory", "progress"])
@@ -86,12 +108,42 @@ export function backend(file, bootstrap) {
         m.id,
         id,
         m.box ? null : ++slot,
-        JSON.stringify(m),
+        encode(m),
       );
     for (const [i, n] of Object.entries(bag))
       run("INSERT INTO inventory VALUES(?,?,?)", id, +i, n);
     for (const [i, d] of Object.entries(dex))
-      run("INSERT INTO progress VALUES(?,?,?)", id, +i, JSON.stringify(d));
+      run("INSERT INTO progress VALUES(?,?,?)", id, +i, encode(d));
+  }
+  const settings = () => decode(one("SELECT body FROM campaign").body);
+  function inspect(user, s, importing = false) {
+    const owner = one("SELECT owner FROM sheets WHERE id=?", s.id)?.owner;
+    deny(!owner || owner === user.id);
+    const old = owner ? get(s.id) : null;
+    deny(
+      (old?.rev || 0) === (s.rev || 0),
+      "Conflito de versão. Exporte o rascunho antes de recarregar.",
+    );
+    if (!importing) {
+      deny(
+        JSON.stringify(old?.honors || {}) === JSON.stringify(s.honors || {}),
+        "Ação bloqueada · títulos e insígnias",
+      );
+      deny(
+        JSON.stringify(old?.unlocked || []) ===
+          JSON.stringify(s.unlocked || []),
+        "Ação bloqueada · desbloqueios",
+      );
+    }
+    const keys = changes(old, s);
+    if (importing) keys.push("Importar ficha");
+    const c = settings();
+    for (const key of keys)
+      deny(
+        rule(c, user.id, key) !== "Bloqueado",
+        "Ação bloqueada pelo mestre · " + key,
+      );
+    return keys.filter((k) => rule(c, user.id, k) === "Exige aprovação");
   }
   function execute(auth, q) {
     const { action, name, password, code } = q;
@@ -117,6 +169,19 @@ export function backend(file, bootstrap) {
               ),
           "Convite inválido",
         );
+        if (!first) {
+          deny(
+            (one("SELECT expires FROM deadlines WHERE code=?", code)?.expires ??
+              Infinity) > Date.now(),
+            "Convite expirado",
+          );
+          deny(
+            one(
+              "SELECT COUNT(*) AS n FROM accounts WHERE id NOT IN (SELECT account FROM restrictions)",
+            ).n < (settings().limit || 6),
+            "Mesa cheia",
+          );
+        }
         deny(!account, "Conta existente");
         const salt = token(),
           id = randomUUID();
@@ -140,6 +205,9 @@ export function backend(file, bootstrap) {
           ) && account,
         );
       }
+      deny(
+        !one("SELECT account FROM restrictions WHERE account=?", account.id),
+      );
       const key = token();
       run(
         "INSERT INTO sessions VALUES(?,?,?)",
@@ -154,16 +222,152 @@ export function backend(file, bootstrap) {
       auth,
       Date.now(),
     );
-    deny(user, "Entre novamente");
+    deny(
+      user && !one("SELECT account FROM restrictions WHERE account=?", user.id),
+      "Entre novamente",
+    );
+    if (action === "checkSession") return { ok: true };
     if (action === "logout") {
       run("DELETE FROM sessions WHERE token=?", auth);
       return {};
     }
+    const world = () => decode(one("SELECT body FROM stage").body);
+    if (action === "exportCampaign") {
+      deny(user.gm);
+      const sheets = many("SELECT id FROM sheets").map(({ id }) => get(id));
+      const safe = sheets.map((s) => {
+        const {
+          id,
+          name,
+          photo,
+          partner,
+          balance,
+          bag,
+          badges,
+          honors,
+          boxes,
+          unlocked,
+          spent,
+          log,
+        } = s;
+        const team = s.team.map((m) => {
+          const {
+            id,
+            sid,
+            fid,
+            level,
+            hp,
+            nature,
+            iv,
+            ev,
+            mod,
+            manual,
+            condition,
+            item,
+            nick,
+            box,
+            history,
+            moves,
+            temp,
+            art,
+            shiny,
+            ability,
+            xp,
+            growth,
+            friend,
+            tera,
+            dmax,
+            gmax,
+          } = m;
+          return {
+            id,
+            sid,
+            fid,
+            level,
+            hp,
+            nature,
+            iv,
+            ev,
+            mod,
+            manual,
+            condition,
+            item,
+            nick,
+            box,
+            history,
+            moves,
+            temp,
+            art,
+            shiny,
+            ability,
+            xp,
+            growth,
+            friend,
+            tera,
+            dmax,
+            gmax,
+          };
+        });
+        const dex = Object.fromEntries(
+          Object.entries(s.dex).map(([k, d]) => [
+            k,
+            { state: d.state, forms: d.forms, date: d.date },
+          ]),
+        );
+        return {
+          id,
+          name,
+          photo,
+          partner,
+          balance,
+          bag,
+          badges,
+          honors,
+          boxes,
+          unlocked,
+          spent,
+          log,
+          dex,
+          team,
+          extra: {},
+          notes: "",
+          rolls: [],
+          journal: [],
+          favItems: [],
+        };
+      });
+      return pack({
+        sheets: safe,
+        config: settings(),
+        world: world(),
+        administrative: true,
+      });
+    }
     if (action === "state") {
+      const w = world();
       const c = one("SELECT * FROM campaign");
       const all = many("SELECT id,owner,rev,body FROM sheets");
+      const share =
+        rule(decode(c.body), user.id, "Ver fichas compartilhadas") === "Livre";
       return {
         user,
+        world: user.gm ? w : {},
+        cards: user.gm ? all.map((row) => card(get(row.id))) : [],
+        views: Object.fromEntries(
+          all
+            .filter((row) => row.owner === user.id)
+            .map((row) => [row.id, project(w, row.id)]),
+        ),
+        accounts: user.gm
+          ? many(
+              "SELECT id,name,gm,EXISTS(SELECT 1 FROM restrictions WHERE account=id) AS blocked FROM accounts",
+            )
+          : [],
+        requests: many(
+          "SELECT id,owner,summary,status,reason FROM requests WHERE owner=? OR ?=1 ORDER BY rowid DESC LIMIT 100",
+          user.id,
+          user.gm,
+        ),
         vault: Object.fromEntries(
           many("SELECT * FROM vault WHERE amount>0").map((x) => [
             x.item,
@@ -175,16 +379,20 @@ export function backend(file, bootstrap) {
           ? one("SELECT body FROM gm_notes WHERE account=?", user.id)?.body ||
             ""
           : "",
-        config: JSON.parse(c.body),
+        config: decode(c.body),
         rev: c.rev,
         invites: user.gm
-          ? many("SELECT code FROM invites WHERE used_by IS NULL")
+          ? many(
+              "SELECT i.code,d.expires FROM invites i LEFT JOIN deadlines d ON i.code=d.code WHERE used_by IS NULL AND (d.expires IS NULL OR d.expires>?)",
+              Date.now(),
+            )
           : [],
         sheets: all.filter((x) => x.owner === user.id).map((x) => get(x.id)),
         players: all.map((x) => ({
           id: x.id,
           owner: x.owner,
           name: JSON.parse(x.body).name,
+          ...(share ? publicProfile(get(x.id)) : {}),
           rev: x.rev,
         })),
         trades: many(
@@ -198,16 +406,126 @@ export function backend(file, bootstrap) {
     const seen = one("SELECT author FROM audit WHERE request=?", q.request);
     if (seen) {
       deny(seen.author === user.id);
-      return { ok: true };
+      return {
+        ok: true,
+        queued: !!one("SELECT id FROM requests WHERE id=?", q.request),
+      };
     }
-    if (action === "save") {
-      if (q.sheet) save(user, q.sheet);
+    let queued = false;
+    if (action === "world") {
+      const rows = many("SELECT id,owner FROM sheets"),
+        all = rows.map((r) => get(r.id)),
+        before = all.map((s) => JSON.stringify(s));
+      const w = world();
+      command(
+        w,
+        all,
+        q.event,
+        {
+          ...user,
+          own: rows.filter((r) => r.owner === user.id).map((r) => r.id),
+        },
+        catalog,
+        settings().session,
+      );
+      all.forEach((s, i) => {
+        if (before[i] !== JSON.stringify(s)) save({ id: rows[i].owner }, s);
+      });
+      run("UPDATE stage SET body=?", encode(w));
+    } else if (action === "access") {
+      deny(
+        user.gm &&
+          q.id !== user.id &&
+          one("SELECT id FROM accounts WHERE id=?", q.id),
+      );
+      if (q.mode === "block") {
+        run("INSERT OR IGNORE INTO restrictions VALUES(?)", q.id);
+        run("DELETE FROM sessions WHERE account=?", q.id);
+      } else if (q.mode === "restore")
+        run("DELETE FROM restrictions WHERE account=?", q.id);
+      else {
+        deny(["gm", "player"].includes(q.mode));
+        run("UPDATE accounts SET gm=? WHERE id=?", +(q.mode === "gm"), q.id);
+      }
+    } else if (action === "review") {
+      deny(user.gm && q.reason?.trim());
+      const row = one(
+        "SELECT * FROM requests WHERE id=? AND status='Pendente'",
+        q.id,
+      );
+      deny(row, "Solicitação já resolvida");
+      if (q.accept) {
+        deny(
+          !one("SELECT account FROM restrictions WHERE account=?", row.owner),
+        );
+        const batch = decode(row.body);
+        for (const s of batch.sheets) {
+          inspect({ id: row.owner }, s, batch.importing);
+          save({ id: row.owner }, s);
+          if (batch.importing)
+            run("INSERT INTO imports VALUES(?,?)", s.id, row.owner);
+        }
+      }
+      run(
+        "UPDATE requests SET status=?,reason=?,body='{}' WHERE id=?",
+        q.accept ? "Aprovada" : "Recusada",
+        q.reason.slice(0, 500),
+        q.id,
+      );
+    } else if (action === "save" || action === "import") {
+      const importing = action === "import";
+      const sheets = importing
+        ? q.sheets
+            .filter(
+              (s) =>
+                !one(
+                  "SELECT sheet FROM imports WHERE sheet=? AND owner=?",
+                  s.id,
+                  user.id,
+                ),
+            )
+            .map((s) => ({ ...s, rev: 0 }))
+        : q.sheet
+          ? [q.sheet]
+          : [];
+      const needed = new Set();
+      deny(new Set(sheets.map((s) => s.id)).size === sheets.length);
+      for (const s of sheets) {
+        sheetSchema.parse(s);
+        if (importing)
+          deny(
+            !one("SELECT id FROM sheets WHERE id=?", s.id),
+            "Conflito de identificador",
+          );
+        if (!user.gm) {
+          if (
+            importing &&
+            (s.unlocked.length || Object.keys(s.honors || {}).length)
+          )
+            needed.add("Validar benefícios importados");
+          for (const k of inspect(user, s, importing)) needed.add(k);
+        }
+      }
+      if (needed.size) {
+        queued = true;
+        run(
+          "INSERT INTO requests(id,owner,summary,body) VALUES(?,?,?,?)",
+          q.request,
+          user.id,
+          sheets.map((s) => s.name).join(", ") + " · " + [...needed].join(", "),
+          encode({ importing, sheets }),
+        );
+      } else
+        for (const s of sheets) {
+          save(user, s);
+          if (importing) run("INSERT INTO imports VALUES(?,?)", s.id, user.id);
+        }
       if (q.config) {
         deny(user.gm);
         deny(
           run(
             "UPDATE campaign SET rev=rev+1,body=? WHERE rev=?",
-            JSON.stringify(configSchema.parse(q.config)),
+            encode(configSchema.parse(q.config)),
             q.rev,
           ).changes,
           "Campanha alterada em outro dispositivo",
@@ -231,7 +549,7 @@ export function backend(file, bootstrap) {
       );
       const reason = String(q.reason || "").slice(0, 180);
       if (action === "vault") {
-        const rules = JSON.parse(one("SELECT body FROM campaign").body);
+        const rules = decode(one("SELECT body FROM campaign").body);
         deny(
           owner === user.id &&
             rules.vault &&
@@ -264,13 +582,26 @@ export function backend(file, bootstrap) {
       );
     } else if (action === "invite" || action === "revoke") {
       deny(user.gm);
-      if (action === "invite")
-        run("INSERT INTO invites VALUES(?,?,NULL)", token(), user.id);
-      else run("DELETE FROM invites WHERE code=? AND used_by IS NULL", code);
+      if (action === "invite") {
+        const invite = token();
+        run("INSERT INTO invites VALUES(?,?,NULL)", invite, user.id);
+        run(
+          "INSERT INTO deadlines VALUES(?,?)",
+          invite,
+          Date.now() +
+            86400000 * Math.min(30, Math.max(1, Number(q.days) || 7)),
+        );
+      } else run("DELETE FROM invites WHERE code=? AND used_by IS NULL", code);
     } else if (action === "trade") {
       const a = one("SELECT * FROM sheets WHERE id=?", q.src),
         b = one("SELECT * FROM sheets WHERE id=?", q.dst);
       deny(a?.owner === user.id && b && a.id !== b.id);
+      deny(
+        [a.owner, b.owner].every(
+          (id) => rule(settings(), id, "Trocas") === "Livre",
+        ),
+        "Trocas desativadas",
+      );
       const s = get(a.id),
         m = s.team.find((m) => m.id === q.offer.key);
       const offer = {
@@ -286,7 +617,7 @@ export function backend(file, bootstrap) {
         randomUUID(),
         a.id,
         b.id,
-        JSON.stringify(offer),
+        encode(offer),
         "pending",
         a.rev,
         b.rev,
@@ -303,13 +634,18 @@ export function backend(file, bootstrap) {
         dst.owner === user.id || (action === "cancel" && src.owner === user.id),
       );
       if (action === "accept") {
+        deny(
+          [src.owner, dst.owner].every(
+            (id) => rule(settings(), id, "Trocas") === "Livre",
+          ),
+        );
         const a = get(t.src),
           b = get(t.dst);
         deny(
           a.rev === t.srcRev && b.rev === t.dstRev,
           "Ficha alterada. Refazer proposta.",
         );
-        transfer(a, b, JSON.parse(t.offer));
+        transfer(a, b, decode(t.offer));
         save({ id: src.owner }, a);
         save(user, b);
       }
@@ -322,9 +658,15 @@ export function backend(file, bootstrap) {
       action,
       Date.now(),
     );
-    return { ok: true };
+    return { ok: true, queued };
   }
   return (auth, q) => {
+    JSON.stringify(q, (k, v) => {
+      deny(
+        !["$astralMedia", "__proto__", "prototype", "constructor"].includes(k),
+      );
+      return v;
+    });
     db.exec("BEGIN IMMEDIATE");
     try {
       const result = execute(auth, q);

@@ -1,7 +1,14 @@
 <script setup>
+import Bulletin from "./Bulletin.vue";
+import Passport from "./Passport.vue";
+import { view } from "./session";
+import Roles from "./Roles.vue";
+import { bonds } from "./partners";
+import Kits from "./Kits.vue";
+import { pack, unpack, legacy } from "./archive";
 import Vault from "./Vault.vue";
 import { ref, reactive, watch } from "vue";
-import { uid, date, backupSchema, transfer } from "./model";
+import { uid, date, transfer } from "./model";
 import {
   db,
   app,
@@ -10,13 +17,13 @@ import {
   members,
   cloud,
   save,
+  saveLocalWorld,
   notify,
   fail,
   photo,
   api,
   sync,
   nameOf,
-  clone,
   download,
   go,
   param,
@@ -39,6 +46,8 @@ const day = ref(date()),
   offer = reactive({ kind: "item", key: 0, qty: 1 });
 const tools = {
   diario: "Diário",
+  mural: "Mural",
+  passaporte: "Passaporte",
   mapa: "Mapa e álbum",
   dados: "Dados",
   encontro: "Encontro",
@@ -124,26 +133,38 @@ function mark(e) {
     save("config");
   }
 }
+async function adminCopy() {
+  try {
+    download(await api("exportCampaign"), "astral-mesa.private");
+  } catch (e) {
+    fail(e);
+  }
+}
 function exportData(privateCopy) {
-  const sheets = clone(app.sheets);
-  if (!privateCopy)
-    for (const x of sheets) {
-      x.notes = "";
-      x.journal = [];
-      Object.values(x.dex).forEach((d) => delete d.note);
-      x.team.forEach((a) => (a.notes = ""));
-    }
-  const settings = clone(c);
-  if (!privateCopy) delete settings.masterNotes;
   download(
-    { version: 1, sheets, config: settings },
+    pack(
+      {
+        sheets: app.sheets,
+        config: c,
+        ...(!cloud.value && privateCopy ? { world: app.world } : {}),
+      },
+      privateCopy,
+    ),
     privateCopy ? "astral.private" : "astral-grupo",
   );
 }
+async function original() {
+  const raw = await legacy();
+  if (raw) download({ version: 1, ...JSON.parse(raw) }, "astral-original");
+  else notify("Nenhuma conversão anterior.");
+}
 async function read(file) {
   try {
-    if (file.size > 5000000) throw Error();
-    const data = backupSchema.parse(JSON.parse(await file.text()));
+    if (file.size > 48000000) throw Error();
+    const source = JSON.parse(await file.text());
+    const data = unpack(source);
+    data.count =
+      source.manifest?.files.length ?? pack(data).manifest.files.length;
     for (const s of data.sheets) {
       if (
         !Array.isArray(s.boxes) ||
@@ -165,13 +186,31 @@ async function read(file) {
       )
         throw Error();
     }
+    if (!db.value.groups[data.config.version]) throw Error();
+    for (const url of Object.values(pack(data).files)) {
+      const image = await createImageBitmap(await (await fetch(url)).blob());
+      image.close();
+    }
     restore.value = data;
   } catch {
     restore.value = null;
     notify("Arquivo de backup inválido.");
   }
 }
-function apply() {
+async function apply() {
+  if (cloud.value) {
+    if (!confirm("Importar nesta conta sem substituir as fichas existentes?"))
+      return;
+    try {
+      const reply = await api("import", { sheets: restore.value.sheets });
+      await sync();
+      restore.value = null;
+      notify(reply.queued ? "Enviado para aprovação" : "Importação concluída");
+    } catch (e) {
+      fail(e);
+    }
+    return;
+  }
   if (
     !confirm(
       "Baixar uma cópia de segurança e substituir os registros importados?",
@@ -180,12 +219,23 @@ function apply() {
     return;
   exportData(true);
   const list = restore.value.sheets;
-  app.sheets = [
+  const sheets = [
     ...app.sheets.filter((a) => !list.some((b) => b.id === a.id)),
     ...list,
   ];
-  app.config = restore.value.config;
-  save("config");
+  try {
+    const snapshot = {
+      config: restore.value.config,
+      world: restore.value.world || app.world,
+      sheets,
+    };
+    const mons = sheets.flatMap((s) => s.team.map((m) => m.id));
+    if (new Set(mons).size !== mons.length)
+      throw Error("Um exemplar já pertence a outra ficha.");
+    await saveLocalWorld(snapshot, true);
+  } catch (e) {
+    return fail(e);
+  }
   if (app.sheets.length) select(app.sheets[0].id);
   else location.reload();
 }
@@ -211,7 +261,8 @@ function end() {
 <template>
   <div class="heading">
     <h1>Campanha</h1>
-    <small>{{ c.title }}</small>
+    <a class="btn" v-if="gm" href="#mestre/painel">Painel do mestre</a
+    ><small>{{ c.title }}</small>
   </div>
   <div class="card stack">
     <div class="row">
@@ -219,6 +270,23 @@ function end() {
       ><span v-for="a in members" :key="a.id" class="tag">{{ a.name }}</span
       ><span v-if="!members.length">Nenhuma ficha</span>
     </div>
+    <p
+      v-for="r in app.requests?.filter((r) => r.owner === app.user?.id)"
+      :key="r.id"
+    >
+      {{ r.summary }} · {{ r.status }} · {{ r.reason }}
+    </p>
+    <details v-for="a in members.filter((a) => a.group)" :key="a.id">
+      <summary>{{ a.name }} · {{ a.origin || "Equipe compartilhada" }}</summary>
+      <img class="portrait" v-if="a.portrait" :src="a.portrait" alt="Retrato" />
+      <div v-for="m in a.group" :key="m.id">
+        <b>{{ nameOf(m) }} · Nv. {{ m.level }}</b>
+        <article v-for="(b, i) in m.memories" :key="i">
+          <p>{{ b.day }} · {{ b.title }} · {{ b.text }}</p>
+          <img v-if="b.image" class="whole" :src="b.image" :alt="b.title" />
+        </article>
+      </div>
+    </details>
     <p>Sessão · {{ c.session || "A definir" }}</p>
     <p class="wrap">Missões · {{ c.quests || "Nenhuma missão registrada" }}</p>
   </div>
@@ -235,17 +303,19 @@ function end() {
       {{ label }}
     </button>
   </div>
-  <Vault v-if="tool === 'cofre'" />
+  <Bulletin v-if="tool === 'mural' && s" :feed="view" />
+  <Passport v-else-if="tool === 'passaporte' && s" />
+  <Vault v-else-if="tool === 'cofre'" />
   <div class="card stack" v-else-if="tool === 'mestre' && gm">
     <h2>Ferramentas do mestre</h2>
     <template v-if="cloud"
-      ><button @click="send('invite')">Gerar convite individual</button>
+      ><Roles /><button @click="send('invite')">
+        Gerar convite individual
+      </button>
       <div class="line" v-for="a in app.invites" :key="a.code">
-        <code>{{ a.code }}</code><button
-          @click="send('revoke', { code: a.code })"
-        >
-          Revogar
-        </button>
+        <code>{{ a.code }}</code><small v-if="a.expires"
+          >Até {{ new Date(a.expires).toLocaleDateString() }}</small
+        ><button @click="send('revoke', { code: a.code })">Revogar</button>
       </div></template
     >
     <label>Título<input v-model="c.title" /></label
@@ -273,6 +343,22 @@ function end() {
       ><input type="checkbox" v-model="c.allowStart" />Permitir saldo e
       inventário iniciais</label
     >
+    <details>
+      <summary>Escala de vínculo</summary>
+      <button v-if="!c.bonds" @click="c.bonds = [...bonds]">Personalizar</button
+      ><label v-for="(b, i) in c.bonds" :key="i"
+        >{{ [0, 50, 100, 150, 200, 255][i] }}<input v-model="c.bonds[i]"
+      /></label>
+    </details>
+    <details>
+      <summary>Ginásios</summary>
+      <button v-if="!c.gyms" @click="c.gyms = Array(14).fill('')">
+        Configurar 14 espaços</button
+      ><label v-for="(_, i) in c.gyms" :key="i"
+        >Ginásio {{ i + 1 }}<input v-model="c.gyms[i]"
+      /></label>
+    </details>
+    <Kits :admin="true" />
     <h3>Combinar mecânicas de mesa</h3>
     <label class="check" v-for="p in powers" :key="p"
       ><input type="checkbox" v-model="c.powers" :value="p" />{{ p }}</label
@@ -285,10 +371,21 @@ function end() {
       Guarde o arquivo privado em local seguro. A cópia para o grupo exclui
       anotações privadas, diário e notas dos companheiros.
     </p>
+    <button v-if="cloud && gm" @click="adminCopy">
+      Baixar cópia administrativa para restauração local
+    </button>
     <button @click="exportData(true)">Exportar minhas fichas privadas</button
     ><button @click="exportData(false)">Exportar para o grupo</button>
-    <template v-if="!cloud"
-      ><label
+    <button v-if="!cloud" @click="original">
+      Baixar original anterior à conversão
+    </button>
+    <p v-if="cloud">
+      Destino · {{ app.user.name }} em {{ c.title }}. Escolha seu backup
+      pessoal. A configuração da mesa não será alterada.
+    </p>
+    <p v-else>Continuar neste dispositivo</p>
+    <div>
+      <label
         >Restaurar JSON local<input
           type="file"
           accept=".json"
@@ -296,16 +393,23 @@ function end() {
       /></label>
       <div v-if="restore">
         <p>
-          Importar {{ restore.sheets.map((x) => x.name).join(", ") }} ·
+          {{ restore.sheets.length }} personagens · {{ restore.count }} imagens
+          · Importar {{ restore.sheets.map((x) => x.name).join(", ") }} ·
           {{
             restore.sheets.filter((a) => app.sheets.some((x) => a.id === x.id))
               .length
           }}
-          fichas e configurações serão substituídas.
+          {{
+            cloud
+              ? "identificadores já cadastrados. Fichas já importadas serão ignoradas."
+              : "fichas em conflito e configurações serão substituídas."
+          }}
         </p>
-        <button @click="apply">Confirmar restauração</button>
-      </div></template
-    >
+        <button @click="apply">
+          {{ cloud ? "Importar para minha conta" : "Confirmar restauração" }}
+        </button>
+      </div>
+    </div>
   </div>
   <div class="card stack" v-else-if="tool === 'mapa'">
     <h2>Mapa e álbum</h2>
@@ -379,6 +483,13 @@ function end() {
   <a v-else-if="!s" class="btn primary" href="#criar">Criar ficha</a>
   <div v-else-if="tool === 'diario'" class="card stack">
     <h2>Diário privado de {{ s.name }}</h2>
+    <details v-if="s.personal?.length">
+      <summary>Recordações de companheiros trocados</summary>
+      <article v-for="(a, i) in s.personal" :key="i">
+        <p>{{ a.notes }}</p>
+        <p v-for="m in a.memories" :key="m.id">{{ m.title }} · {{ m.text }}</p>
+      </article>
+    </details>
     <label>Sessão<input v-model="day" /></label
     ><label>Relato<textarea v-model="text" /></label
     ><button
@@ -433,6 +544,7 @@ function end() {
     <h3>Recursos de {{ s.name }}</h3>
     <label v-for="p in c.powers" :key="p" class="check"
       ><input
+        :disabled="!gm"
         v-model="s.unlocked"
         :value="p"
         type="checkbox"

@@ -1,3 +1,4 @@
+import { validateUploads } from "./media.js";
 import { createServer } from "node:http";
 import { createReadStream, statSync } from "node:fs";
 import { resolve, extname, sep } from "node:path";
@@ -34,7 +35,7 @@ createServer(async (req, res) => {
       req.setEncoding("utf8");
       for await (const chunk of req) {
         body += chunk;
-        if (body.length > 4000000) throw Error("Arquivo grande demais");
+        if (body.length > 16000000) throw Error("Arquivo grande demais");
       }
       const q = JSON.parse(body);
       if (["register", "login"].includes(q.action)) {
@@ -45,9 +46,12 @@ createServer(async (req, res) => {
         if (recent.length > 18) throw Error("Espere um minuto");
         attempts.set(ip, [...recent, Date.now()]);
       }
-      res.end(
-        JSON.stringify(api(req.headers.authorization?.slice(7) || "", q)),
-      );
+      const auth = req.headers.authorization?.slice(7) || "";
+      if (["world", "import", "save"].includes(q.action)) {
+        api(auth, { action: "checkSession" });
+        await validateUploads(q);
+      }
+      res.end(JSON.stringify(api(auth, q)));
     } catch (e) {
       res.statusCode = 403;
       res.end(

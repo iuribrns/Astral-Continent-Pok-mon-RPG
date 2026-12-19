@@ -1,4 +1,8 @@
 <script setup>
+import Preview from "./Preview.vue";
+import Bond from "./Bond.vue";
+import Learn from "./Learn.vue";
+import { prepare, nature, learnset } from "./partners";
 import { computed, ref } from "vue";
 import { Plus, ArrowLeft, ArrowUp, ArrowDown, Star } from "@lucide/vue";
 import {
@@ -15,7 +19,7 @@ import {
   form,
   maxHP,
   values,
-  makeMon,
+  fail,
   bound,
   save,
   notify,
@@ -78,16 +82,45 @@ const labels = {
   effects: "Efeitos temporários",
   notes: "Notas",
 };
+const adding = ref(false),
+  levelUp = ref("");
+async function levelChange() {
+  const prev = +m.level;
+  const rows = await learnset(m).catch(() => []);
+  if (m.level !== prev) return;
+  if (m.growth) m.xp = db.value.experience[m.growth][prev];
+  const names = rows
+    .filter((x) => x[2] === 1 && x[3] === prev)
+    .map((x) => db.value.moves[x[1]].name);
+  levelUp.value =
+    "Nv. " +
+    prev +
+    " · " +
+    (names.join(", ") || "Confira o aprendizado desta versão.");
+  save();
+}
 async function add() {
+  if (adding.value) return;
+  adding.value = true;
+  try {
+    await addReady();
+  } catch (e) {
+    fail(e);
+  } finally {
+    adding.value = false;
+  }
+}
+async function addReady() {
   if (!db.value.dex[sid.value] || !permitted(db.value.dex[sid.value]))
     return notify("Selecione uma espécie disponível.");
-  const a = makeMon(
+  const a = await prepare(
     sid.value,
     fid.value,
     nick.value,
     level.value,
     origin.value,
   );
+  if (s !== sheet.value) return;
   const other = s.team.find((x) => x.id === swap.value);
   if (other) other.box = s.boxes[0];
   receive(s, a, origin.value);
@@ -272,7 +305,8 @@ function statChange() {
           </select></label
         >
       </div>
-      <label v-if="roster.length === 6"
+      <Preview v-if="db.dex[sid]" :sid="sid" :fid="fid" :level="level" /><label
+        v-if="roster.length === 6"
         >Equipe cheia<select v-model="swap">
           <option value="">Enviar ao PC</option>
           <option v-for="a in roster" :key="a.id" :value="a.id">
@@ -280,7 +314,7 @@ function statChange() {
           </option>
         </select></label
       >
-      <button class="primary" :disabled="!sid">
+      <button class="primary" :disabled="!sid || adding">
         Confirmar para {{ s.name }}
       </button>
     </form>
@@ -334,7 +368,7 @@ function statChange() {
         @drop="!pc && reorder(drag, i)"
       >
         <a class="mon grow" :href="'#companheiro/' + a.id"
-          ><Art :f="current(a)" :shiny="a.shiny" />
+          ><Art :custom="a.art" :f="current(a)" :shiny="a.shiny" />
           <div>
             <h3>{{ nameOf(a) }} <Star v-if="a.id === s.partner" /></h3>
             <small
@@ -386,7 +420,7 @@ function statChange() {
       ><a :href="'#especie/' + m.sid + '/' + m.fid">Ver na Pokédex</a>
     </div>
     <div class="card overview">
-      <Art :f="f" :shiny="m.shiny" />
+      <Art :custom="m.art" :f="f" :shiny="m.shiny" />
       <div class="stack">
         <small
           >{{ f.name }} · {{ m.box || "Equipe" }} ·
@@ -423,7 +457,14 @@ function statChange() {
     </div>
     <div class="tabs">
       <button
-        v-for="t in ['Resumo', 'Atributos', 'Golpes', 'Evolução e formas']"
+        v-for="t in [
+          'Resumo',
+          'Atributos',
+          'Golpes',
+          'Evolução e formas',
+          'Personalidade',
+          'Memórias',
+        ]"
         :class="{ selected: tab === t }"
         :key="t"
         @click="tab = t"
@@ -432,15 +473,41 @@ function statChange() {
       </button>
     </div>
     <div class="card stack">
+      <Bond
+        v-if="['Memórias', 'Personalidade'].includes(tab)"
+        :tab="tab"
+        :id="m.id"
+      />
+      <Preview v-if="tab === 'Resumo'" :mon="m" />
+      <div class="forecast" v-if="levelUp">
+        {{ levelUp }}
+        <button
+          @click="
+            tab = 'Golpes';
+            levelUp = '';
+          "
+        >
+          Consultar golpes</button
+        ><button
+          v-if="evolutions.length"
+          @click="
+            tab = 'Evolução e formas';
+            levelUp = '';
+          "
+        >
+          Consultar evolução</button
+        ><button @click="levelUp = ''">Adiar</button>
+      </div>
       <div v-if="tab === 'Resumo'" class="fields" @change="statChange">
         <label
           >Nível<input
             type="number"
             v-model="m.level"
+            @change="levelChange"
             min="1"
             max="100" /></label
         ><label>Experiência<input type="number" v-model="m.xp" /></label
-        ><label>Amizade<input type="number" v-model="m.friend" /></label
+        ><button @click="tab = 'Memórias'">Ajustar amizade</button
         ><label
           >Sexo<select v-model="m.sex">
             <option>Macho</option>
@@ -453,7 +520,7 @@ function statChange() {
         <label
           >Natureza<select v-model="m.nature">
             <option v-for="n in db.natures" :key="n.id" :value="n.id">
-              {{ n.identifier }}
+              {{ nature(n) }}
             </option>
           </select></label
         ><a v-if="m.ability" :href="'#ability/' + m.ability"
@@ -497,7 +564,8 @@ function statChange() {
         </details></template
       >
       <template v-if="tab === 'Golpes'"
-        ><div v-for="a in m.moves" :key="a.id" class="line">
+        ><Learn :m="m" @pick="move = $event" />
+        <div v-for="a in m.moves" :key="a.id" class="line">
           <a :href="'#move/' + a.id">{{ db.moves[a.id].name }}</a>{{ a.pp }} /
           {{ a.max }} PP<button
             :disabled="!a.pp"
@@ -527,6 +595,7 @@ function statChange() {
             </option>
           </select></label
         >
+        <h3>Outros golpes</h3>
         <Picker v-model="move" kind="moves" hint="Buscar golpe" /><button
           @click="teach"
           :disabled="!move"

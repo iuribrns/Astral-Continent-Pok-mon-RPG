@@ -1,4 +1,10 @@
 <script setup>
+import { persist, retrieve } from "./archive";
+import { prepare } from "./partners";
+import Gallery from "./Gallery.vue";
+import Kits from "./Kits.vue";
+import Preview from "./Preview.vue";
+import { regions } from "./state";
 import { ref, watch, computed } from "vue";
 import {
   Contact,
@@ -20,13 +26,12 @@ import {
   param,
   sub,
   permitted,
+  national,
   form,
   current,
   nameOf,
   roster,
   maxHP,
-  makeMon,
-  photo,
   save,
   fail,
   cloud,
@@ -42,7 +47,7 @@ const storage = cloud.value ? sessionStorage : localStorage;
 const base = edit
   ? clone(sheet.value)
   : { ...blank(), sid: 0, nick: "", level: 5, initial: 17, qty: 0 };
-const draft = ref(!show && storage[key] ? JSON.parse(storage[key]) : base),
+const draft = ref(base),
   step = ref(1),
   done = ref(false);
 if (
@@ -55,6 +60,48 @@ if (
   draft.value.initialForm = Number(sub.value) || 0;
 }
 const labels = ["Identidade", "História", "Jornada", "Revisão"];
+const more = {
+  last: "Sobrenome",
+  alias: "Apelido",
+  birthday: "Aniversário",
+  height: "Altura",
+  weight: "Peso",
+  gender: "Gênero",
+  outfit: "Vestuário",
+  hometown: "Cidade natal",
+};
+const idea = ref(""),
+  furthest = ref(edit ? 4 : 1),
+  reselect = ref(!draft.value.sid),
+  topic = ref("bio");
+const questions = {
+  bio: "Como começou a jornada?",
+  goals: "O que deseja encontrar em Astral?",
+  links: "Quem ficou para trás?",
+  secret: "Visível apenas na sua ficha privada",
+  fears: "O que faria você voltar para casa?",
+};
+function inspire() {
+  const list = {
+    personality: [
+      "Prefiro escutar antes de agir.",
+      "Sempre tento aliviar a tensão com uma piada.",
+    ],
+    goals: [
+      "Quero catalogar as trilhas entre as três regiões.",
+      "Sonho disputar a Liga Star ao lado de meu parceiro.",
+    ],
+    fears: [
+      "Temo abandonar quem confiou em mim.",
+      "Tempestades me fazem perder o rumo.",
+    ],
+  }[topic.value] || [
+    "Uma carta sem remetente trouxe meu personagem a Eylinni.",
+    "Meu primeiro parceiro encontrou uma pista entre as ruínas de Kredade.",
+    "Uma luz estranha apareceu sobre Sindakura na noite da partida.",
+  ];
+  idea.value = list[Math.floor(Math.random() * list.length)];
+}
 const identity = {
   age: "Idade",
   pronouns: "Pronomes",
@@ -71,6 +118,7 @@ const history = {
   links: "Relações",
   skills: "Atributos e perícias",
   notes: "Anotações privadas",
+  secret: "Segredos do personagem",
 };
 const custom = computed(() =>
   app.config.fields
@@ -82,39 +130,45 @@ const partner = computed(() =>
   sheet.value?.team.find((m) => m.id === sheet.value.partner),
 );
 const locked = ref(false),
-  file = ref(),
-  zoom = ref(1),
-  x = ref(50),
-  y = ref(50),
-  draftState = ref("");
+  draftState = ref(""),
+  loading = ref(false);
+let revision = 0;
+if (!show && storage[key]) {
+  loading.value = true;
+  retrieve(storage[key])
+    .then((v) => {
+      if (page.value === "criar" && param.value && draft.value.sid) {
+        v.sid = draft.value.sid;
+        v.initialForm = draft.value.initialForm;
+      }
+      draft.value = v;
+      step.value = furthest.value = v.draftStep || 1;
+      loading.value = false;
+    })
+    .catch(fail);
+}
+watch(step, (n) => {
+  furthest.value = Math.max(furthest.value, n);
+  draft.value.draftStep = n;
+});
 watch(
   draft,
-  () => {
-    if (!show && !done.value)
-      try {
-        storage[key] = JSON.stringify(draft.value);
-        draftState.value = "Rascunho salvo";
-      } catch {
-        draftState.value = "Falha ao salvar rascunho";
-      }
+  async () => {
+    if (show || done.value) return;
+    const r = ++revision;
+    try {
+      const raw = await persist(draft.value);
+      if (r !== revision || done.value) return;
+      storage[key] = raw;
+      draftState.value = "Rascunho salvo";
+    } catch {
+      draftState.value = "Falha ao salvar rascunho";
+    }
   },
   { deep: true },
 );
-async function crop() {
-  try {
-    draft.value.photo = await photo(
-      file.value,
-      true,
-      zoom.value,
-      x.value,
-      y.value,
-    );
-  } catch (e) {
-    fail(e);
-  }
-}
 function print() {
-  const details = document.querySelector(".profile details");
+  const details = document.querySelector(".profile .biography");
   const opened = details.open;
   details.open = true;
   window.print();
@@ -123,6 +177,7 @@ function print() {
 async function submit() {
   if (!draft.value.name.trim()) return notify("Informe o nome do personagem.");
   if (step.value < 4) {
+    if (step.value === 2) reselect.value = !draft.value.sid;
     step.value++;
     window.scrollTo(0, 0);
     return;
@@ -131,11 +186,17 @@ async function submit() {
   locked.value = true;
   try {
     const s = clone(draft.value);
+    delete s.draftStep;
     if (edit) {
       if (sheet.value.rev !== s.rev)
         throw Error("A ficha mudou. Confira o rascunho antes de salvar.");
       for (const k of [
         "name",
+        "gallery",
+        "source",
+        "main",
+        "square",
+        ...Object.keys(more),
         "photo",
         "badges",
         "extra",
@@ -147,7 +208,7 @@ async function submit() {
       if (s.sid)
         receive(
           s,
-          makeMon(s.sid, s.initialForm, s.nick, s.level),
+          await prepare(s.sid, s.initialForm, s.nick, s.level),
           "Parceiro inicial",
         );
       if (s.qty > 0 && (gm.value || app.config.allowStart))
@@ -159,6 +220,10 @@ async function submit() {
     }
     done.value = true;
     if (await save()) storage.removeItem(key);
+    else {
+      done.value = false;
+      return;
+    }
     select(s.id);
   } catch (e) {
     fail(e);
@@ -169,7 +234,7 @@ async function submit() {
 </script>
 <template>
   <template v-if="show">
-    <div class="heading">
+    <div class="heading sheetTitle">
       <div>
         <small class="eyebrow">{{ app.config.title }}</small>
         <h1>Ficha do treinador</h1>
@@ -181,13 +246,20 @@ async function submit() {
     </div>
     <div class="summary">
       <div class="card profile">
-        <div class="portrait">
+        <div class="portrait" :class="{ square: sheet.square }">
           <img v-if="sheet.photo" :src="sheet.photo" alt="Retrato" /><Contact
             v-else
           />
         </div>
-        <h2>{{ sheet.name }}</h2>
-        <p>
+        <h2>{{ sheet.name }} {{ sheet.last }}</h2>
+        <img
+          v-if="sheet.gallery?.find((a) => a.id === sheet.main)"
+          class="whole"
+          :src="sheet.gallery.find((a) => a.id === sheet.main).src"
+          alt="Aparência principal"
+        />
+        <Gallery :s="sheet" />
+        <p v-if="sheet.age || sheet.pronouns || sheet.job">
           {{
             [sheet.age, sheet.pronouns, sheet.job].filter(Boolean).join(" · ")
           }}
@@ -197,18 +269,26 @@ async function submit() {
         </p>
         <dl>
           <dt>Parceiro</dt>
-          <dd>{{ partner ? nameOf(partner) : "A escolher" }}</dd>
+          <dd>
+            <a v-if="partner" :href="'#companheiro/' + partner.id">{{
+              nameOf(partner)
+            }}</a><span v-else>A escolher</span>
+          </dd>
           <dt>Saldo</dt>
           <dd>₽ {{ sheet.balance }}</dd>
           <dt>Insígnias</dt>
-          <dd>{{ sheet.badges || "Nenhuma" }}</dd>
+          <dd>
+            {{
+              sheet.honors?.Insígnia?.join(", ") || sheet.badges || "Nenhuma"
+            }}
+          </dd>
         </dl>
-        <details>
+        <details class="biography">
           <summary>História e detalhes</summary>
           <div
-            v-for="(label, k) in { ...identity, ...history }"
+            v-for="(label, k) in { ...identity, ...more, ...history }"
             :key="k"
-            :class="{ private: k === 'notes' }"
+            :class="{ private: ['notes', 'secret'].includes(k) }"
           >
             <template v-if="sheet[k]"
               ><b>{{ label }}</b>
@@ -217,7 +297,8 @@ async function submit() {
           </div>
           <p v-for="(v, k) in sheet.extra" :key="k">{{ k }} · {{ v }}</p>
         </details>
-        <a class="btn" href="#criar"><Plus />Criar ficha</a>
+        <a class="btn" href="#campanha/passaporte">Passaporte Astral</a
+        ><a class="btn" href="#criar"><Plus />Criar ficha</a>
       </div>
       <div>
         <div class="heading">
@@ -234,7 +315,7 @@ async function submit() {
                 class="card mon"
                 v-for="m in [roster[n - 1]]"
                 :key="m.id"
-                ><Art :f="current(m)" :shiny="m.shiny" />
+                ><Art :custom="m.art" :f="current(m)" :shiny="m.shiny" />
                 <div>
                   <small
                     >Nv. {{ m.level }} ·
@@ -269,60 +350,33 @@ async function submit() {
       ><a v-else href="#pokedex">Ver Pokédex <ArrowRight /></a>
     </div>
     <div :class="{ setup: !edit && step === 1 }">
-      <form class="card wizard stack" @submit.prevent="submit">
+      <form :inert="loading" class="card wizard stack" @submit.prevent="submit">
         <div class="steps">
-          <span v-for="(l, i) in labels" :key="l" :class="{ on: step >= i + 1 }"
-            >{{ i + 1 }} · {{ l }}</span
+          <button
+            type="button"
+            :disabled="i >= furthest"
+            @click="step = i + 1"
+            v-for="(l, i) in labels"
+            :key="l"
+            :class="{ on: step >= i + 1 }"
           >
+            {{ i + 1 }} · {{ l }}
+          </button>
         </div>
         <template v-if="step === 1">
           <h2>Quem é seu treinador?</h2>
           <p>Use dados do personagem. Só o nome é obrigatório.</p>
           <div class="row">
-            <div class="portrait">
+            <div class="portrait" :class="{ square: draft.square }">
               <img
                 v-if="draft.photo"
                 :src="draft.photo"
-                alt="Recorte"
+                alt="Retrato"
               /><Contact v-else />
             </div>
-            <div>
-              <label class="btn"
-                >Escolher retrato<input
-                  type="file"
-                  class="sr"
-                  accept="image/jpeg,image/png,image/webp"
-                  @change="
-                    file = $event.target.files[0];
-                    crop();
-                  " /></label
-              ><button
-                v-if="draft.photo"
-                type="button"
-                @click="
-                  draft.photo = '';
-                  file = null;
-                "
-              >
-                Remover</button
-              ><small>JPG, PNG ou WebP · até 5 MB</small>
-            </div>
+            <b>{{ draft.name || "Novo treinador" }}</b>
           </div>
-          <div v-if="file" class="fields">
-            <label
-              >Zoom<input
-                type="range"
-                min="1"
-                max="3"
-                step=".1"
-                v-model="zoom"
-                @input="crop" /></label
-            ><label
-              >Horizontal<input type="range" v-model="x" @input="crop" /></label
-            ><label
-              >Vertical<input type="range" v-model="y" @input="crop"
-            /></label>
-          </div>
+          <Gallery v-model:s="draft" :edit="true" />
           <label
             >Nome do personagem *<input
               required
@@ -330,16 +384,83 @@ async function submit() {
               placeholder="Ex. Yuri"
               maxlength="64"
           /></label>
+          <button
+            type="button"
+            v-if="!edit"
+            :disabled="!draft.name.trim()"
+            @click="step = 4"
+          >
+            Criação rápida · revisar agora
+          </button>
           <div class="fields">
             <label v-for="(label, k) in identity" :key="k"
-              >{{ label }}<input v-model="draft[k]"
-            /></label></div
+              >{{ label
+              }}<input
+                :list="k === 'region' ? 'regions' : null"
+                v-model="draft[k]"
+            /></label>
+          </div>
+          <datalist id="regions">
+            <option
+              v-for="r in [
+                'Astral',
+                'Eylinni',
+                'Sindakura',
+                'Kredade',
+                ...regions.slice(1),
+                'Outra',
+              ]"
+              :key="r"
+            >
+              {{ r }}
+            </option>
+          </datalist>
+          <details>
+            <summary>Mais detalhes da identidade</summary>
+            <div class="fields">
+              <label v-for="(n, k) in more" :key="k"
+                >{{ n }}<input v-model="draft[k]"
+              /></label>
+            </div></details
         ></template>
         <template v-else-if="step === 2"
           ><h2>História</h2>
+          <div class="row">
+            <label
+              >Inspiração<select v-model="topic" @change="idea = ''">
+                <option
+                  v-for="k in ['bio', 'goals', 'fears', 'personality']"
+                  :key="k"
+                  :value="k"
+                >
+                  {{ history[k] }}
+                </option>
+              </select></label
+            ><button type="button" @click="inspire">Inspirar personagem</button>
+          </div>
+          <div v-if="idea" class="stack">
+            <label>Sugestão editável<textarea v-model="idea" /></label>
+            <div class="row">
+              <button
+                type="button"
+                @click="
+                  draft[topic] = [draft[topic], idea]
+                    .filter(Boolean)
+                    .join('\n');
+                  idea = '';
+                "
+              >
+                Acrescentar sugestão</button
+              ><button type="button" @click="idea = ''">Descartar</button>
+            </div>
+          </div>
           <div class="fields">
             <label v-for="(label, k) in history" :key="k"
-              >{{ label }}<textarea v-model="draft[k]" /></label
+              >{{ label
+              }}<textarea
+                :placeholder="questions[k]"
+                v-model="draft[k]"
+              /></label
             ><label v-for="k in custom" :key="k"
               >{{ k }}<input v-model="draft.extra[k]"
             /></label></div
@@ -347,7 +468,20 @@ async function submit() {
         <template v-else-if="step === 3"
           ><template v-if="!edit"
             ><h2>Parceiro inicial</h2>
+            <div class="row" v-if="draft.sid">
+              <Art :f="form(draft.sid, draft.initialForm)" /><b>{{
+                db.dex[draft.sid].name
+              }}</b
+              ><button type="button" @click="reselect = !reselect">
+                Trocar
+              </button>
+            </div>
             <Picker
+              v-if="!draft.sid || reselect"
+              @update:model-value="
+                draft.initialForm = 0;
+                reselect = false;
+              "
               v-model="draft.sid"
               hint="Buscar parceiro por nome ou número" />
             <button
@@ -370,36 +504,55 @@ async function submit() {
                   v-model="draft.level"
               /></label>
             </div>
-            <template v-if="gm || app.config.allowStart"
-              ><h3>Inventário inicial</h3>
-              <div class="fields">
-                <label
-                  >Item<select v-model="draft.initial">
-                    <option v-for="i in db.items" :key="i.id" :value="i.id">
-                      {{ i.name }}
-                    </option>
-                  </select></label
-                ><label
-                  >Quantidade<input
-                    type="number"
-                    min="0"
-                    max="999999"
-                    v-model="draft.qty" /></label
-                ><label
-                  >Saldo inicial<input
-                    type="number"
-                    min="0"
-                    max="999999999"
-                    required
-                    v-model="draft.balance"
-                /></label></div></template
-          ></template>
+            <template v-if="draft.sid"
+              ><label
+                >Forma<select
+                  :value="form(draft.sid, draft.initialForm).id"
+                  @change="draft.initialForm = +$event.target.value"
+                >
+                  <option
+                    v-for="a in db.dex[draft.sid].forms"
+                    :key="a.id"
+                    :value="a.id"
+                  >
+                    {{ a.name }}
+                  </option>
+                </select></label
+              ><Preview
+                :sid="draft.sid"
+                :fid="draft.initialForm"
+                :level="draft.level"
+            /></template>
+            <Kits v-if="gm || app.config.allowStart" v-model:s="draft"
+          /></template>
           <label>Insígnias<input v-model="draft.badges" /></label
         ></template>
         <template v-else
           ><h2>Revisar ficha</h2>
+          <div class="row">
+            <button
+              type="button"
+              v-for="(n, i) in labels.slice(0, 3)"
+              :key="i"
+              @click="step = i + 1"
+            >
+              Editar {{ n.toLowerCase() }}
+            </button>
+          </div>
           <h3>{{ draft.name }}</h3>
-          <div v-for="(label, k) in { ...identity, ...history }" :key="k">
+          <img
+            v-if="draft.photo"
+            class="portrait"
+            alt="Retrato"
+            :src="draft.photo"
+          /><Gallery :s="draft" />
+          <p v-for="(n, k) in draft.bag" :key="k">
+            {{ db.items[k].name }} × {{ n }}
+          </p>
+          <div
+            v-for="(label, k) in { ...identity, ...more, ...history }"
+            :key="k"
+          >
             <span v-if="draft[k]">{{ label }} · {{ draft[k] }}</span>
           </div>
           <p v-for="(v, k) in draft.extra" :key="k">{{ k }} · {{ v }}</p>
@@ -409,7 +562,9 @@ async function submit() {
           </p>
           <template v-if="!edit"
             ><div class="row" v-if="draft.sid">
-              <Art :f="form(draft.sid)" />{{ db.dex[draft.sid].name }}
+              <Art :f="form(draft.sid, draft.initialForm)" />{{
+                db.dex[draft.sid].name
+              }}
               {{ draft.nick }} · Nv. {{ draft.level }}
             </div>
             <p v-else>Sem parceiro inicial</p>
@@ -426,7 +581,7 @@ async function submit() {
               step === 4
                 ? edit
                   ? "Salvar ficha"
-                  : "Abrir ficha"
+                  : "Criar e abrir ficha"
                 : step === 3
                   ? "Revisar"
                   : "Continuar"
@@ -435,10 +590,7 @@ async function submit() {
           </button>
         </div>
       </form>
-      <div
-        v-if="!edit && step === 1 && (gm || !app.config.fog)"
-        class="card suggestion stack"
-      >
+      <div v-if="!edit && step === 1 && national" class="card suggestion stack">
         <div>
           <small class="eyebrow">Primeiro encontro</small>
           <h2>Parceiro inicial</h2>

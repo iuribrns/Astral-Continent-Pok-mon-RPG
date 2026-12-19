@@ -430,6 +430,7 @@ write(
         habitats=names("pokemon_habitats"),
         eggs=names("egg_groups"),
         growth=names("growth_rates"),
+        experience={g: [0]+[r["experience"] for r in rows("experience") if r["growth_rate_id"]==g] for g in range(1,7)},
         methods=names("pokemon_move_methods"),
         triggers=names("evolution_triggers"),
         targets=names("move_targets"),

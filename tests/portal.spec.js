@@ -27,7 +27,7 @@ async function wizard(p, name, first = true) {
     await p.getByLabel("Quantidade").fill("2");
   }
   await p.getByRole("button", { name: "Revisar" }).click();
-  await p.getByRole("button", { name: "Abrir ficha" }).click();
+  await p.getByRole("button", { name: "Criar e abrir ficha" }).click();
   await expect(
     p.getByRole("heading", { name: "Ficha do treinador" }),
   ).toBeVisible();

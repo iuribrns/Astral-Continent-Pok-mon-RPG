@@ -9,7 +9,7 @@ const photo = z
   .max(250000)
   .regex(/^(?:data:image\/(?:jpeg|png|webp);base64,[a-zA-Z0-9+/=]+)?$/);
 const dict = z.record(z.string().regex(/^[0-9]+$/), count);
-const mon = z.looseObject({
+export const monSchema = z.looseObject({
   id,
   sid: z.number().int().min(1).max(1025),
   fid: count,
@@ -25,6 +25,9 @@ const mon = z.looseObject({
   condition: text,
   item: count,
   nick: text.optional(),
+  art: photo.optional(),
+  friend: count.max(255).optional(),
+  xp: count.optional(),
   temp: z
     .object({
       name: text,
@@ -42,14 +45,28 @@ const mon = z.looseObject({
     )
     .max(4),
   history: z.array(text),
+  memories: z
+    .array(
+      z.looseObject({
+        id,
+        title: text,
+        text,
+        visibility: z.enum(["Privada", "Grupo"]),
+        image: photo.optional(),
+      }),
+    )
+    .optional(),
   manual: z.array(z.union([count, z.literal("")])).length(6),
   box: text,
 });
 export const sheetSchema = z
   .looseObject({
     id,
+    honors: z.record(z.string(), z.array(text)).optional(),
     name: text.refine((x) => x.trim()),
     photo,
+    source: photo.optional(),
+    gallery: z.array(z.looseObject({ id, src: photo })).optional(),
     bag: dict,
     favItems: z.array(count),
     unlocked: z.array(text),
@@ -57,7 +74,7 @@ export const sheetSchema = z
     boxes: z.array(text.min(1)).min(1),
     extra: z.record(z.string(), text),
     balance: count,
-    team: z.array(mon),
+    team: z.array(monSchema),
     dex: z.record(
       z.string().regex(/^\d+$/),
       z.looseObject({ state: count, forms: z.array(count) }),
@@ -74,6 +91,7 @@ export const sheetSchema = z
   );
 export const configSchema = z.looseObject({
   title: text,
+  limit: count.min(1).optional(),
   version: count,
   strict: z.boolean(),
   powers: z.array(text),
@@ -194,6 +212,10 @@ export function transfer(a, b, offer) {
     if (!m || m.temp) throw Error("Exemplar indisponível");
     a.team.splice(a.team.indexOf(m), 1);
     if (a.partner === m.id) a.partner = "";
+    const memories = (m.memories || []).filter((x) => x.visibility !== "Grupo");
+    if (m.notes || memories.length)
+      (a.personal ??= []).push({ id: m.id, notes: m.notes, memories });
+    m.memories = (m.memories || []).filter((x) => x.visibility === "Grupo");
     m.notes = "";
     receive(b, m, "Troca com " + a.name);
   }
