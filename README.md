@@ -21,3 +21,9 @@ As bibliotecas abaixo estão instaladas para uso futuro. Importe somente as nece
 - `npm test` gera o site e usa Playwright e axe para testar em duas larguras. O teste inicia um servidor local na porta 4185. Se necessário, instale o Chromium com `npx playwright install chromium` ou informe o executável em `CHROMIUM_PATH`.
 - `npm run build-storybook` gera o catálogo estático em `storybook-static/`.
 - Para o Lighthouse, execute `npm run build` e `npm run preview -- --host 127.0.0.1 --port 4173 --strictPort`. Com o servidor ativo, rode `npm run lighthouse` em outro terminal. O relatório fica em `lighthouse-report.html`. Se necessário, indique o caminho do Chrome em `CHROME_PATH`.
+
+## GitHub Pages
+
+[Abrir o Astral Continent](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/)
+
+A branch `portal-astral` contém o código-fonte. Para publicar uma atualização a partir dela, instale as dependências com `npm ci`, valide com `npm test` e execute `npm run deploy` com acesso de escrita ao repositório. O comando gera o site com caminhos relativos e envia apenas o conteúdo de `dist/` e o arquivo `.nojekyll` para a raiz de `gh-pages`. O GitHub Pages publica essa branch por HTTPS.
