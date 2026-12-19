@@ -2,9 +2,9 @@
 
 Auxiliar de RPG de mesa em português. [Ficha](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/#ficha) · [Pokédex](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/#pokedex) · [Lore](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/#lore)
 
-## Versão em desenvolvimento
+## Versão publicada
 
-Esta revisão está na branch local `caderno-astral-v2`. Os links acima apontam para a publicação existente. O código desta revisão ainda não foi enviado ao GitHub. Consulte [o relatório de verificação](PROGRESSO.md) para ver os testes e as limitações.
+O código-fonte está em `portal-astral`. O [GitHub Pages](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/) usa os arquivos estáticos da branch `gh-pages`. As fichas da versão pública ficam no navegador de cada participante. Consulte [o relatório de verificação](PROGRESSO.md) para ver os testes e as limitações.
 
 Para testar sem contas, use Node.js 24 e npm na raiz desta cópia.
 

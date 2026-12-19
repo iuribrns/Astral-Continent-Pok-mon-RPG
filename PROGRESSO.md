@@ -1,6 +1,6 @@
-# Astral Continent · verificação da revisão local
+# Astral Continent · verificação da versão publicada
 
-A base é o commit `3efb6d2` de `portal-astral`. A revisão está em `caderno-astral-v2`. Nenhuma publicação, cadastro externo, migração de produção ou alteração de ficha real foi feita. O GitHub Pages continua com a versão pública anterior. As telas novas e a biblioteca de dados foram compiladas localmente em `dist`.
+A revisão `c028ffc` atualiza a base `3efb6d2` de `portal-astral`. Os arquivos estáticos de `dist` foram publicados no GitHub Pages em `130e5b8` na branch `gh-pages`. A página pública foi aberta e conferida. A publicação não inclui contas, fichas reais ou banco de dados e não executou migrações de produção.
 
 ## Diagnóstico inicial
 
