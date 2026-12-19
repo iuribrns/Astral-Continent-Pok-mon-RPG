@@ -78,7 +78,7 @@ function pine(x, y, h, color) {
 });
 for (let x = 370; x < 600; x++) {
   let y = 170 - 41 * Math.exp(-(((x - 505) / 56) ** 2)) + r() * 3;
-  box(x, y, 1, 174 + 2 * Math.sin(x*0.14) + (x%3) - y, "#211d49");
+  box(x, y, 1, 174 + 2 * Math.sin(x * 0.14) + (x % 3) - y, "#211d49");
   box(x, y, 1, r() * 10, "#47316a");
   if (r() < 0.29) pine(x, y, 7 + r() * 25, "#201c4a");
 }

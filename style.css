@@ -1,3 +1,13 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./tools.js";
+@source "./index.html";
+
+:focus-visible {
+  outline: 3px solid #ffdc83;
+  outline-offset: 3px;
+}
 * {
   box-sizing: border-box;
 }
@@ -137,11 +147,6 @@ h2 {
   font-size: 24px;
   font-weight: 900;
 }
-#cards {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 18px;
-}
 #cards button {
   --accent: #66e1c4;
   display: block;
@@ -235,9 +240,6 @@ output {
   color: #ffd377;
 }
 @media (max-width: 900px) {
-  #cards {
-    grid-template-columns: 1fr 1fr;
-  }
   nav {
     display: none;
   }
@@ -292,9 +294,7 @@ output {
     font-size: 16px;
     margin-bottom: 20px;
   }
-  #cards {
-    gap: 10px;
-  }
+
   #cards button {
     padding: 13px;
     font-size: 13px;

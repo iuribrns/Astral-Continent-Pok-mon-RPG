@@ -4,12 +4,43 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build --base=./"
+    "build": "vite build --base=./",
+    "preview": "vite preview",
+    "storybook": "storybook dev -p 6006 --no-open",
+    "build-storybook": "storybook build",
+    "test": "npm run build && playwright test",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lighthouse": "lighthouse http://127.0.0.1:4173 --output=html --output-path=./lighthouse-report.html --chrome-flags=--headless"
   },
   "dependencies": {
     "@fontsource-variable/nunito": "^5.3.1",
     "@fontsource/press-start-2p": "^5.3.1",
+    "@tsparticles/engine": "^4.6.0",
+    "@tsparticles/slim": "^4.6.0",
+    "gsap": "^3.15.1",
+    "howler": "^2.2.4",
+    "iconify-icon": "^3.0.5",
+    "leaflet": "^1.9.4",
     "lucide": "^1.94.0",
+    "motion": "^15.0.3",
+    "pixi.js": "^8.24.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
+    "@storybook/addon-a11y": "^11.0.7",
+    "@storybook/html-vite": "^11.0.7",
+    "@tailwindcss/vite": "^4.3.5",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "lighthouse": "^13.9.1",
+    "prettier": "^3.10.3",
+    "storybook": "^11.0.7",
+    "tailwindcss": "^4.3.5",
     "vite": "^8.4.4"
   }
 }

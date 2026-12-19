@@ -1,7 +1,7 @@
-import "@fontsource-variable/nunito";
-import "@fontsource/press-start-2p";
-import "./style.css";
+import "./theme.js";
 import "./scene";
+import { animate } from "motion/mini";
+import { renderDice, renderCards, pages } from "./tools.js";
 import {
   createIcons,
   Orbit,
@@ -10,27 +10,9 @@ import {
   VolumeX,
   Volume2,
   ArrowRight,
-  Map as Atlas,
-  BookOpen,
-  NotebookPen,
-  Dices,
-  ArrowUpRight,
 } from "lucide";
-const icons = {
-  Orbit,
-  Compass,
-  Contact,
-  VolumeX,
-  Volume2,
-  ArrowRight,
-  Map: Atlas,
-  BookOpen,
-  NotebookPen,
-  Dices,
-  ArrowUpRight,
-};
+const icons = { Orbit, Compass, Contact, VolumeX, Volume2, ArrowRight };
 const $ = (s) => document.querySelector(s);
-const pages = ["Atlas", "Pokédex", "Diário", "Rolador de dados", "Minha ficha"];
 const fields = [
   ["Locais e rotas"],
   ["Espécies, tipos e descobertas"],
@@ -38,14 +20,8 @@ const fields = [
   [],
   ["Treinador", "Equipe Pokémon", "Inventário e atributos"],
 ];
-const cards = ["map", "book-open", "notebook-pen", "dices"];
-$("#cards").innerHTML = cards
-  .map(
-    (icon, i) =>
-      `<button data-page="${i}"><i data-lucide="${icon}"></i><i data-lucide="arrow-up-right"></i><b>${pages[i]}</b>${["Regiões e cidades", "Registre seus encontros", "Anotações da jornada", "Faça seus testes"][i]}</button>`,
-  )
-  .join("");
 createIcons({ icons });
+renderCards($("#cards"));
 const modal = $("dialog"),
   body = $("#body");
 $("#close").onclick = () => modal.close();
@@ -56,17 +32,7 @@ document.querySelectorAll("[data-page]").forEach(
       $("#title").textContent = pages[i];
       body.replaceChildren();
       if (i === 3) {
-        body.innerHTML =
-          '<p>Escolha um dado para rolar.</p><output aria-live="polite"></output>';
-        for (let n of [4, 6, 8, 10, 12, 20, 100]) {
-          let die = document.createElement("button");
-          die.className = "outline";
-          die.textContent = "d" + n;
-          die.onclick = () =>
-            ($("output").textContent =
-              "d" + n + " → " + (1 + Math.floor(Math.random() * n)));
-          body.append(die);
-        }
+        renderDice(body);
       } else {
         const status = document.createElement("p");
         status.textContent = "Alterações salvas apenas neste navegador.";
@@ -95,6 +61,13 @@ document.querySelectorAll("[data-page]").forEach(
         body.append(status);
       }
       modal.showModal();
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        animate(
+          modal,
+          { opacity: [0, 1], transform: ["translateY(10px)", "translateY(0)"] },
+          { duration: 0.18, ease: "easeOut" },
+        );
+      }
     }),
 );
 let ctx, timer;
@@ -124,5 +97,5 @@ $("#sound").onclick = async () => {
   $("#sound").setAttribute("aria-pressed", !!timer);
   $("#sound").innerHTML =
     '<i data-lucide="' + (timer ? "volume-2" : "volume-x") + '"></i>';
-  createIcons({ icons });
+  createIcons({ root: $("#sound"), icons });
 };
