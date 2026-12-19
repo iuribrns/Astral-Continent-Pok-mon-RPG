@@ -1,4 +1,4 @@
-import "../theme.js";
+import "../style.css";
 
 export default {
   parameters: {

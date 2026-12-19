@@ -1,45 +1,138 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-
 test.beforeEach(async ({ page }) => {
+  await page.route("https://raw.githubusercontent.com/**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"/>',
+    }),
+  );
   await page.goto("/");
-  await expect(page.locator("#cards button")).toHaveCount(4);
+  await expect(
+    page.getByRole("heading", { name: "Criar ficha" }),
+  ).toBeVisible();
+  page.on("dialog", (d) => d.accept());
+  page.on("pageerror", (e) => {
+    throw e;
+  });
 });
-
-test("a página cabe na tela e passa pelas verificações de acessibilidade", async ({
-  page,
-}) => {
-  await page.evaluate(() => document.fonts.ready);
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  expect(
-    violations.map(({ id, nodes }) => [id, nodes.map((n) => n.target)]),
-  ).toEqual([]);
-});
-
-test("abre o Atlas e guarda a ficha no navegador", async ({ page }) => {
-  await page.getByRole("button", { name: "Explorar continente" }).click();
-  await expect(page.getByRole("dialog", { name: "Atlas" })).toBeVisible();
-  await page.getByRole("button", { name: "Fechar" }).click();
-  const ficha = page.getByRole("button", { name: "Minha ficha" });
-  await ficha.click();
-  await page.getByLabel("Treinador").fill("Luna");
-  await page.reload();
-  await ficha.click();
-  await expect(page.getByLabel("Treinador")).toHaveValue("Luna");
-});
-
-test("som e rolagem de dado", async ({ page }) => {
-  const sound = page.getByRole("button", { name: "Som ambiente" });
-  for (const enabled of ["true", "false"]) {
-    await sound.click();
-    await expect(sound).toHaveAttribute("aria-pressed", enabled);
+async function wizard(p, name, first = true) {
+  await p.getByPlaceholder("Ex. Yuri").fill(name);
+  if (first) await p.getByText("Escolher Wimpod", { exact: true }).click();
+  for (const text of ["Continuar", "Continuar"])
+    await p.getByRole("button", { name: text }).click();
+  if (first) {
+    await p.getByLabel("Nível").fill("30");
+    await p.getByLabel("Quantidade").fill("2");
   }
-  await page.getByRole("button", { name: /Rolador de dados/ }).click();
-  await page.getByRole("button", { name: "d20", exact: true }).click();
-  await expect(page.locator("output")).toHaveText(/^d20 → ([1-9]|1[0-9]|20)$/);
+  await p.getByRole("button", { name: "Revisar" }).click();
+  await p.getByRole("button", { name: "Abrir ficha" }).click();
+  await expect(
+    p.getByRole("heading", { name: "Ficha do treinador" }),
+  ).toBeVisible();
+}
+const stored = (p) =>
+  p.evaluate(() => JSON.parse(localStorage["astral:journal:v1"]));
+async function nav(p, k) {
+  await p.locator("nav").getByText(k, { exact: true }).click();
+}
+test("acessibilidade e navegação", async ({ page: p }) => {
+  const { violations } = await new AxeBuilder({ page: p }).analyze();
+  expect(violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual(
+    [],
+  );
+  for (const path of [
+    "ficha",
+    "pokedex",
+    "especie/767",
+    "especie/1025",
+    "lore",
+  ]) {
+    await p.evaluate((x) => (location.hash = x), path);
+    await p.waitForTimeout(170);
+    expect(
+      await p.evaluate(() => document.body.scrollWidth <= innerWidth),
+    ).toBe(true);
+  }
+  await expect(p.getByText("O grande conflito")).toBeVisible();
+});
+test("Nacional, consulta sem progresso e versões", async ({ page: p }) => {
+  await nav(p, "Pokédex");
+  const input = p.getByLabel("Buscar na Pokédex");
+  await expect(p.locator(".tile")).toHaveCount(30);
+  for (const [q, val] of [
+    ["#0001", "Bulbasaur"],
+    ["Mr. Mime", "Mr. Mime"],
+    ["raichu-alola", "Raichu"],
+    ["#1025", "Pecharunt"],
+  ]) {
+    await input.fill(q);
+    await expect(p.locator(".tile").first()).toContainText(val);
+  }
+  await p.locator(".tile").first().click();
+  await p.getByRole("button", { name: "Golpes" }).click();
+  await expect(p.getByText(/registros de aprendizado/)).toBeVisible();
+  await p.getByText("Voltar", { exact: true }).click();
+  await expect(input).toHaveValue("#1025");
+  await input.fill("Bulbasaur");
+  await p.locator(".tile").first().click();
+  await p.getByRole("button", { name: "Golpes" }).click();
+  await p
+    .getByRole("combobox", { name: "Versão", exact: true })
+    .selectOption("1");
+  const before = await p.getByText(/registros de aprendizado/).textContent();
+  await p
+    .getByRole("combobox", { name: "Versão", exact: true })
+    .selectOption("25");
+  await expect(p.getByText(/registros de aprendizado/)).not.toHaveText(before);
+});
+test("Yuri, poções, evolução, fichas independentes e PC", async ({
+  page: p,
+}) => {
+  test.setTimeout(65000);
+  await wizard(p, "Yuri");
+  await p.reload();
+  await p.locator(".mon").first().click();
+  await p.getByText("Dano", { exact: true }).click();
+  await p.getByText("Usar item", { exact: true }).click();
+  await p.getByText("Poção", { exact: false }).first().click();
+  await p.getByRole("button", { name: "Usar", exact: true }).click();
+  expect((await stored(p)).sheets[0].bag[17]).toBe(1);
+  await p.getByText("Poção", { exact: false }).first().click();
+  await expect(
+    p.getByRole("button", { name: "Usar", exact: true }),
+  ).toBeDisabled();
+  await nav(p, "Pokédex");
+  await p.getByLabel("Buscar na Pokédex").fill("1025");
+  await p.locator(".tile").first().click();
+  await expect(p.getByRole("heading", { name: "Pecharunt" })).toBeVisible();
+  expect(Object.keys((await stored(p)).sheets[0].dex)).toHaveLength(1);
+  await nav(p, "Equipe");
+  for (let i = 1; i <= 6; i++) {
+    await p.getByText("Adicionar Pokémon").click();
+    await p.getByRole("button", { name: /Wimpod/ }).click();
+    await p.getByText("Confirmar para Yuri").click();
+    if (i === 1) {
+      const a = (await stored(p)).sheets[0];
+      expect(a.team).toHaveLength(2);
+      expect(Object.keys(a.dex)).toHaveLength(1);
+      await p.locator(".mon").first().click();
+      await p.getByText("Evolução e formas", { exact: true }).click();
+      await p.getByText("Prévia de Golisopod").click();
+      await p.getByText("Confirmar evolução").click();
+      const b = (await stored(p)).sheets[0];
+      expect(b.team[0].id).toBe(a.team[0].id);
+      expect(b.team[0].sid).toBe(768);
+      expect(Object.keys(b.dex)).toHaveLength(2);
+      await nav(p, "Equipe");
+    }
+  }
+  await expect(p.getByRole("heading", { name: /PC · 1/ })).toBeVisible();
+  await nav(p, "Equipe");
+  await p.getByLabel("Descer").first().click();
+  expect((await stored(p)).sheets[0].team[1].sid).toBe(768);
+  await p.getByLabel("Selecionar personagem").selectOption("new");
+  await wizard(p, "Lia", false);
+  expect((await stored(p)).sheets[1].dex).toEqual({});
 });

@@ -8,9 +8,18 @@ const executablePath =
 
 export default defineConfig({
   testDir: "./tests",
-  use: { baseURL, launchOptions: { executablePath } },
+  use: { baseURL, actionTimeout: 5500, launchOptions: { executablePath } },
   projects: [
-    { name: "computador", use: { viewport: { width: 1366, height: 900 } } },
+    { name: "tablet", use: { viewport: { width: 768, height: 960 } } },
+    {
+      name: "compacto",
+      use: {
+        viewport: { width: 360, height: 800 },
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+    { name: "computador", use: { viewport: { width: 1440, height: 900 } } },
     {
       name: "celular",
       use: {

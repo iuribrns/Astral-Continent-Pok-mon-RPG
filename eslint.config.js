@@ -1,6 +1,6 @@
 import js from "@eslint/js";
 import globals from "globals";
-
+import vue from "eslint-plugin-vue";
 export default [
   {
     ignores: [
@@ -11,9 +11,19 @@ export default [
     ],
   },
   js.configs.recommended,
-  { languageOptions: { globals: globals.browser } },
+  ...vue.configs["flat/essential"],
   {
-    files: ["*.config.js", "tests/**/*.js", ".storybook/**/*.js"],
+    languageOptions: { globals: globals.browser },
+    rules: { "vue/multi-word-component-names": "off" },
+  },
+  {
+    files: [
+      "*.config.js",
+      "server/**/*.js",
+      "tests/**/*.js",
+      "scripts/**/*.mjs",
+      ".storybook/**/*.js",
+    ],
     languageOptions: { globals: globals.node },
   },
 ];
