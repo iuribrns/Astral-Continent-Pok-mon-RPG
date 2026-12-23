@@ -4,7 +4,7 @@ Auxiliar de RPG de mesa em português. [Ficha](https://iuribrns.github.io/Astral
 
 ## Portal v3
 
-Esta revisão está na branch local `portal-astral-v3`. Os links acima apontam para a versão anterior no GitHub Pages. Consulte [o relatório da v3](docs/v3/README.md) e [a classificação de parceiros](public/data/partners.json).
+[Abrir o portal publicado](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/) · [Parceiros](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/#parceiros) · [Como jogar](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/#guia). Consulte [o relatório da v3](docs/v3/README.md) e [a classificação de parceiros](public/data/partners.json).
 
 ![Panorama de Astral](docs/v3/portal-claro-1440.png)
 

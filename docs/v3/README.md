@@ -1,6 +1,6 @@
 # Portal Astral v3 · relatório local
 
-Base preservada em `c3f04a1`. A branch `portal-astral-v3` contém as mudanças. Nenhum comando de publicação, alteração de domínio ou migração remota faz parte da verificação.
+Base preservada em `c3f04a1`. A revisão `3ffc965` está em `portal-astral`. Após a verificação local e a autorização, a edição estática foi publicada em `gh-pages` na revisão `b901bd5`, sem alteração de domínio ou migração remota.
 
 ## Capturas com personagens fictícios
 

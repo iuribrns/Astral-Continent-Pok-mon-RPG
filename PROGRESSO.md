@@ -1,4 +1,4 @@
-# Astral Continent · portal v3 local
+# Astral Continent · portal v3 publicado
 
 ## v3 · Diagnóstico na base c3f04a1
 
@@ -7,13 +7,13 @@
 - Ausentes • portal público, panorâmica, preferência sem ficha e revisão de admissões com concessão única.
 - Preservar astral:journal:v1, cópias v2, dados da PokéAPI, servidor SQLite e distribuição dist/ relativa. Trabalhar na branch local portal-astral-v3, sem publicação.
 
-## Resultado local da v3
+## Resultado da v3
 
-- Implementados o portal público, mapa interpretativo, Lore com marcador, guia, seleção, preferência, retomada, regras de entrada, fila e aprovação transacional. A versão publicada continua na revisão anterior.
+- Implementados o portal público, mapa interpretativo, Lore com marcador, guia, seleção, preferência, retomada, regras de entrada, fila e aprovação transacional. A versão estática de `3ffc965` foi publicada em `gh-pages` na revisão `b901bd5`. A [execução do Pages](https://github.com/iuribrns/Astral-Continent-Pok-mon-RPG/actions/runs/51228799448) terminou com sucesso. O teste no endereço público confirmou a paisagem da v3, a prévia de Wimpod, a espécie 1025, a Lore e o formulário, sem criar ficha.
 - Reimportação e auditoria concluídas. A lista de 1.025 espécies contém 413 elegíveis com 535 formas e 612 excluídas, sem pendências. Consulte [a classificação](public/data/partners.json).
 - Etapas de grupo e mestre verificadas com contas fictícias e SQLite em memória. Rodadas aceitam múltiplos participantes, equipes de NPCs, estágios, consumo de PP e registro de custos. Há geração em lote e um canal HTTP de notificação com atualização periódica de reserva.
 - Passaram 18 testes de Node e 48 execuções de interface em Chromium, além dos scripts de convite, concorrência, configuração e capturas. Lint, verificação de tipos, build e auditorias concluídos. Os testes usaram perfis descartáveis.
-- O [relatório da v3](docs/v3/README.md) documenta as capturas, medições, lacunas e próximos passos. Para continuar, priorize vários selvagens na mesma rodada em `src/Encounter.vue`, `src/world.js` e `src/arena.js`, com regressão de captura em `server/group.test.js`. O servidor remoto e a publicação seguem pendentes de configuração e autorização.
+- O [relatório da v3](docs/v3/README.md) documenta as capturas, medições, lacunas e próximos passos. Para continuar, priorize vários selvagens na mesma rodada em `src/Encounter.vue`, `src/world.js` e `src/arena.js`, com regressão de captura em `server/group.test.js`. A edição publicada usa armazenamento local. O servidor privado continua sem hospedagem remota.
 
 ---
 
