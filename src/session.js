@@ -1,6 +1,7 @@
 import { ref, computed } from "vue";
 import {
   cloud,
+  load,
   app,
   sheet,
   db,
@@ -38,12 +39,21 @@ export async function act(op, args = {}) {
       status.value = "Sincronizado com a campanha";
     } else {
       const data = clone({ world: app.world, sheets: app.sheets });
+      const context = { ...db.value, version: app.config.version };
+      if (op === "exploreRoll") {
+        const v = data.world.encounters.find((e) => e.id === event.id)
+          ?.expedition?.version;
+        if (Number.isInteger(v) && context.groups[v]) {
+          context.wildSpecies = await load("wildSpecies");
+          context.wildMoves = await load("wild" + v);
+        }
+      }
       command(
         data.world,
         data.sheets,
         event,
         { gm: true, own: app.sheets.map((s) => s.id), name: "Mestre" },
-        db.value,
+        context,
         app.config.session,
       );
       await saveLocalWorld(data);

@@ -1,4 +1,17 @@
 <script setup>
+import { canAbility } from "./field";
+function changeAbility(event) {
+  const id = +event.target.value;
+  if (
+    canAbility() &&
+    confirm(
+      "Trocar a habilidade ativa por " + db.value.abilities[id].name + "?",
+    )
+  ) {
+    m.ability = id;
+    save();
+  } else event.target.value = m.ability;
+}
 import PartnerPicker from "./PartnerPicker.vue";
 import { request } from "./requests";
 async function firstChoice(draft) {
@@ -43,7 +56,7 @@ import {
   match,
   permitted,
 } from "./state";
-import { receive, record, date, item } from "./model";
+import { receive, registerVariant, date, item } from "./model";
 import { requirements } from "./dex";
 import Picker from "./Picker.vue";
 import Powers from "./Powers.vue";
@@ -253,7 +266,7 @@ function evolve() {
     x.forms[0].id;
   m.ability = f.value.abilities[0]?.[0] || 0;
   if (m.hp) m.hp += max.value - hp;
-  record(s, m.sid, 2, m.fid);
+  registerVariant(s, m);
   evolution.value = null;
   change("Evoluiu para " + x.name);
 }
@@ -343,6 +356,8 @@ function statChange() {
       <a class="btn primary" href="#adicionar"><Plus /> Adicionar Pokémon</a>
     </div>
     <div class="row">
+      <a class="btn" href="#bolsa">Bolsa</a
+      ><a class="btn" href="#formacao">Construtor de Equipe</a>
       <a class="btn" :href="pc ? '#equipe' : '#pc'">{{
         pc ? "Ver equipe" : "Abrir PC"
       }}</a><input
@@ -531,7 +546,11 @@ function statChange() {
             <option>Sem gênero</option>
           </select></label
         ><label class="check"
-          ><input type="checkbox" v-model="m.shiny" />Shiny</label
+          ><input
+            type="checkbox"
+            v-model="m.shiny"
+            @change="registerVariant(s, m)"
+          />Shiny</label
         >
         <label
           >Natureza<select v-model="m.nature">
@@ -542,7 +561,11 @@ function statChange() {
         ><a v-if="m.ability" :href="'#ability/' + m.ability"
           >Consultar habilidade</a
         ><label
-          >Habilidade<select v-model="m.ability">
+          >Habilidade<select
+            :disabled="!canAbility()"
+            :value="m.ability"
+            @change.stop="changeAbility"
+          >
             <option v-for="[id, h] in f.abilities" :key="id" :value="id">
               {{ db.abilities[id].name }} {{ h ? "(oculta)" : "" }}
             </option>

@@ -134,7 +134,11 @@ async function undo(original) {
       <div class="fields">
         <label
           >Dado<select v-model="faces">
-            <option v-for="n in [4, 6, 8, 10, 12, 20, 100]" :key="n" :value="n">
+            <option
+              v-for="n in [4, 6, 8, 10, 12, 20, 30, 100]"
+              :key="n"
+              :value="n"
+            >
               D{{ n }}
             </option>
           </select></label

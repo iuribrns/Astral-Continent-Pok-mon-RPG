@@ -1,4 +1,5 @@
-import { backupSchema, uid } from "./model.js";
+import { locks } from "./expedition.js";
+import { backupSchema, uid, migrateVariants } from "./model.js";
 const media = /^data:image\/(png|jpeg|webp);base64,/;
 export function pack(data, privateCopy = true) {
   const copy = JSON.parse(JSON.stringify(data));
@@ -13,6 +14,8 @@ export function pack(data, privateCopy = true) {
       delete s.secret;
       delete s.personal;
       delete s.inbox;
+      delete s.formations;
+      delete s.lastFormation;
       Object.values(s.dex).forEach((d) => delete d.note);
       for (const m of s.team) {
         m.notes = "";
@@ -48,6 +51,7 @@ export function pack(data, privateCopy = true) {
 function validate(data) {
   const ids = new Set();
   for (const s of data.sheets) {
+    migrateVariants(s);
     for (const m of s.team) {
       if (ids.has(m.id) || (m.box && !s.boxes.includes(m.box)))
         throw Error("Exemplar ou posição inválida");
@@ -84,11 +88,12 @@ function validate(data) {
     }
     for (const row of w.encounters || [])
       if (
-        !row.mon?.sid ||
+        (!row.mon?.sid && !(row.expedition && !row.result)) ||
         !Array.isArray(row.targets) ||
         !Array.isArray(row.log)
       )
         throw Error("Encontro inválido");
+    locks(w, data.sheets);
   }
   return data;
 }

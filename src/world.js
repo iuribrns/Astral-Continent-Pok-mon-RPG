@@ -1,7 +1,15 @@
+import {
+  expedition,
+  ops,
+  locks,
+  publicPlan,
+  finish,
+  effective,
+} from "./expedition.js";
 import { round, endArena } from "./arena.js";
 import {
   item,
-  record,
+  registerVariant,
   receive,
   uid,
   date,
@@ -140,7 +148,12 @@ function visible(entry, id) {
   if (kind === "Local") Object.assign(publicEntry, { x, y, biome });
   if (kind === "Loja")
     Object.assign(publicEntry, { price, sell, stock, sku, period, requires });
-  if (kind === "Missão") publicEntry.objectives = objectives;
+  if (kind === "Missão") {
+    publicEntry.objectives = objectives
+      ?.filter((g) => !g.hidden)
+      .map(({ text, done }) => ({ text, done }));
+    publicEntry.category = entry.category;
+  }
   if (kind === "Laboratório") {
     const { custom, base, element, moves, evolution } = entry;
     Object.assign(publicEntry, { custom, base, element, moves, evolution });
@@ -148,15 +161,31 @@ function visible(entry, id) {
   return publicEntry;
 }
 export function project(w, id) {
+  const entries = (w.entries || []).map((a) => visible(a, id)).filter(Boolean);
+  const known = new Map(entries.filter((a) => a.title).map((a) => [a.id, a]));
+  for (const row of w.entries || []) {
+    const v = known.get(row.id);
+    if (!v) continue;
+    for (const [key, kind] of [
+      ["placeId", "Local"],
+      ["npcId", "NPC"],
+      ["missionId", "Missão"],
+    ]) {
+      const link = known.get(row[key]);
+      if (link?.kind === kind && link.id !== row.id)
+        (v.related ??= []).push({ kind, title: link.title, id: link.id });
+    }
+  }
   return {
     clock: w.clock,
-    entries: (w.entries || []).map((a) => visible(a, id)).filter(Boolean),
+    entries,
     messages: (w.messages || []).filter((a) => a.to === id),
     encounters: (w.encounters || [])
       .filter((e) => e.targets?.includes(id) && !e.closed)
       .map((e) =>
         e.full
           ? {
+              ...publicPlan(w, e, id),
               id: e.id,
               turn: e.turn,
               log: e.log,
@@ -170,7 +199,11 @@ export function project(w, id) {
               hp: e.mon.hp,
               condition: e.mon.condition,
             }
-          : { id: e.id, clue: e.clue },
+          : {
+              ...publicPlan(w, e, id),
+              id: e.id,
+              clue: e.revealed || !e.plan ? e.clue : "",
+            },
       ),
   };
 }
@@ -205,7 +238,9 @@ export function command(w, sheets, q, actor, db, session) {
   w.notes ??= {};
   const e = w.encounters.find((e) => e.id === id && !e.closed),
     a = w.entries.find((a) => a.id === id);
-  if (op === "read") {
+  if (ops.includes(op))
+    expedition({ w, sheets, e, q, actor, db, targets, owner, now, send });
+  else if (op === "read") {
     const s = owner(),
       message = w.messages.find((a) => a.id === id && a.to === s.id);
     requireState(message);
@@ -292,6 +327,8 @@ export function command(w, sheets, q, actor, db, session) {
         number(r.price, 1);
         number(r.sell);
       }
+      if (r.kind === "Local")
+        for (const a of r.areas || []) if (a.enabled) effective(a, db);
       if (r.kind === "Local" && r.x != null)
         requireState(
           [r.x, r.y].every((n) => Number.isFinite(n) && n >= 0 && n <= 100),
@@ -341,7 +378,7 @@ export function command(w, sheets, q, actor, db, session) {
         "Exemplar inválido",
       );
       requireState(
-        !w.encounters.some((e) => e.id === id || e.mon.id === q.mon.id),
+        !w.encounters.some((e) => e.id === id || e.mon?.id === q.mon.id),
       );
       w.encounters.unshift({
         id,
@@ -353,8 +390,11 @@ export function command(w, sheets, q, actor, db, session) {
         clue: String(q.clue || ""),
       });
     } else if (op === "reveal") {
+      requireState(e?.mon && !e.winner);
+      if (e.plan && e.full) requireState(q.full, "Identidade já revelada");
+      if (e.plan) targets.splice(0, targets.length, ...e.targets.map(find));
       recipients();
-      requireState(e && !e.winner);
+      e.revealed = true;
       e.targets = targets.map((s) => s.id);
       if (e.lineup) {
         e.lineup = [];
@@ -363,7 +403,7 @@ export function command(w, sheets, q, actor, db, session) {
       }
       e.full = !!q.full;
       for (const s of targets) {
-        if (e.full && q.seen) record(s, e.mon.sid, 1, e.mon.fid);
+        if (e.full && q.seen) registerVariant(s, e.mon, 1);
         send(
           s,
           e.full ? db.dex[e.mon.sid].name : "Silhueta desconhecida",
@@ -372,6 +412,10 @@ export function command(w, sheets, q, actor, db, session) {
       }
     } else if (op === "turn") {
       requireState(e && !e.winner && e.turn === q.turn, "Rodada desatualizada");
+      requireState(
+        !e.plan || (e.mon && e.plan.locked && e.revealed),
+        "Inicie o encontro e revele o adversário",
+      );
       round(e, q, sheets, w, db, session);
       if (q.move)
         e.costs.unshift(
@@ -401,7 +445,10 @@ export function command(w, sheets, q, actor, db, session) {
       }
     } else if (op === "capture") {
       requireState(
-        e && !e.winner && e.targets.includes(q.person),
+        e?.mon &&
+          !e.winner &&
+          (!e.plan || (e.full && e.plan.locked)) &&
+          e.targets.includes(q.person),
         "Captura indisponível",
       );
       const s = find(q.person),
@@ -418,10 +465,27 @@ export function command(w, sheets, q, actor, db, session) {
         );
       }
       m.ball = db.items[q.ball]?.name || "Poké Ball";
-      m.origin = "Encontro";
+      m.origin = e.expedition ? "Exploração" : "Encontro";
+      Object.assign(m, {
+        place: e.area || "",
+        session,
+        attempt: e.id,
+        face: e.result?.face,
+        source: e.result?.source,
+      });
       m.capture = date();
-      receive(s, m, "Encontro · " + session + " · rodada " + e.turn);
+      receive(
+        s,
+        m,
+        [m.origin, m.place, m.face && "1d30 = " + m.face, session]
+          .filter(Boolean)
+          .join(" · ") +
+          " · rodada " +
+          e.turn,
+      );
+      if (q.reserve) m.box = s.boxes[0];
       e.winner = s.id;
+      finish(w, e, q);
       endArena(e, sheets, db);
       send(
         s,
@@ -430,6 +494,7 @@ export function command(w, sheets, q, actor, db, session) {
       );
     } else if (op === "close") {
       requireState(e);
+      finish(w, e, q);
       endArena(e, sheets, db);
     } else if (op === "adjust") {
       const s = find(q.person),
@@ -551,5 +616,6 @@ export function command(w, sheets, q, actor, db, session) {
       });
     } else throw Error("Ação desconhecida");
   }
+  locks(w, sheets);
   for (const s of sheets) sheetSchema.parse(s);
 }

@@ -65,7 +65,11 @@ export function round(e, q, sheets, w, db, session) {
     } else {
       s = sheets.find((s) => s.id === a.person);
       check(s && e.targets.includes(s.id) && s.rev === a.rev);
-      m = s.team.find((m) => m.id === a.mon && !m.box);
+      m = s.team.find(
+        (m) =>
+          m.id === a.mon &&
+          (e.plan ? e.plan.teams[s.id]?.ids.includes(m.id) : !m.box),
+      );
       if (!e.involved.some((v) => v.mon === a.mon))
         e.involved.push({ mon: a.mon, person: a.person });
     }

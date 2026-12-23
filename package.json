@@ -18,7 +18,10 @@
     "private": "node --env-file-if-exists=.env server/start.js",
     "unit": "node --test server/*.test.js",
     "audit:catalog": "node scripts/audit.mjs",
-    "audit:partners": "node scripts/audit-partners.mjs"
+    "audit:partners": "node scripts/audit-partners.mjs",
+    "import:field": "node scripts/field-data.mjs",
+    "audit:field": "node scripts/field-data.mjs --check",
+    "test:private": "node scripts/check-private.mjs"
   },
   "dependencies": {
     "@fontsource-variable/nunito": "^5.3.1",

@@ -1,4 +1,5 @@
 <script setup>
+import AreaEditor from "./AreaEditor.vue";
 import { ref, computed } from "vue";
 import { app, db, clone, notify, fail, stats, types } from "./state";
 import { uid } from "./model";
@@ -45,6 +46,22 @@ function blank(kind) {
     region: clock.value.region,
   };
 }
+const links = computed(() =>
+  [
+    ["placeId", "Local"],
+    ["npcId", "NPC"],
+    ["missionId", "Missão"],
+  ]
+    .filter(([, kind]) => kind !== draft.value.kind)
+    .map(([key, kind]) => ({
+      key,
+      kind,
+      options: (app.world.entries || []).filter(
+        (x) => x.kind === kind && !x.archived,
+      ),
+    }))
+    .filter((l) => l.options.length),
+);
 const draft = ref(blank(kinds[0])),
   q = ref(""),
   sid = ref(767),
@@ -63,6 +80,7 @@ function open(a, duplicate) {
     d.title += " · cópia";
     d.id = uid();
     delete d.rev;
+    d.areas?.forEach((a) => (a.id = uid()));
     d.team?.forEach((m) => (m.id = uid()));
     targets.value = [];
   } else targets.value = [...a.targets];
@@ -161,7 +179,8 @@ function place(e) {
           >Clima<input v-model="draft.weather"
         /></label></div
     ></template>
-    <template v-if="draft.kind === 'Local'">
+    <template v-if="draft.kind === 'Local'"
+      ><AreaEditor v-model="draft.areas" />
       <label
         >Descoberta<select v-model="draft.phase">
           <option>Desconhecido</option>
@@ -268,6 +287,18 @@ function place(e) {
       ></template
     >
     <template v-if="draft.kind === 'Missão'">
+      <label
+        >Tipo de missão<select v-model="draft.category">
+          <option>Principal</option>
+          <option>Secundária</option>
+          <option>Individual</option>
+          <option>Secreta</option>
+        </select></label
+      >
+      <p v-if="draft.category === 'Secreta'">
+        Salvar em segredo mantém a missão só com o mestre. Revele apenas aos
+        destinatários escolhidos.
+      </p>
       <div class="fields">
         <label
           >Estado<select v-model="draft.phase">
@@ -297,9 +328,14 @@ function place(e) {
           Incluir objetivo
         </button>
       </div>
-      <label v-for="(g, i) in draft.objectives" :key="i" class="check"
-        ><input type="checkbox" v-model="g.done" />{{ g.text }}</label
-      ></template
+      <div v-for="(g, i) in draft.objectives" :key="i" class="row">
+        <label class="check"
+          ><input type="checkbox" v-model="g.done" />{{ g.text }}</label
+        >
+        <label class="check"
+          ><input type="checkbox" v-model="g.hidden" />Somente mestre</label
+        >
+      </div></template
     >
     <template v-if="draft.kind === 'Laboratório'">
       <div class="fields">
@@ -334,6 +370,25 @@ function place(e) {
           >Evolução e requisitos<input v-model="draft.evolution"
         /></label></div
     ></template>
+    <details
+      v-if="
+        links.length &&
+        !['Tabela de encontro', 'Plano secreto'].includes(draft.kind)
+      "
+    >
+      <summary>Vínculos no mapa e na história</summary>
+      <p>O mural só mostra o vínculo a quem já pode ver os dois títulos.</p>
+      <div class="fields">
+        <label v-for="link in links" :key="link.key"
+          >{{ link.kind }} relacionado<select v-model="draft[link.key]">
+            <option value="">Sem vínculo</option>
+            <option v-for="o in link.options" :key="o.id" :value="o.id">
+              {{ o.title }}
+            </option>
+          </select></label
+        >
+      </div>
+    </details>
     <label>Planejamento secreto<textarea v-model="draft.secret" /></label>
     <label class="check"
       ><input type="checkbox" v-model="draft.archived" />Arquivar</label
@@ -353,7 +408,13 @@ function place(e) {
       >
       <template v-else
         ><h3>{{ draft.title }}</h3>
-        <p v-if="draft.phase !== 'Descoberto'">{{ draft.text }}</p></template
+        <p v-if="draft.phase !== 'Descoberto'">{{ draft.text }}</p>
+        <p
+          v-for="(g, i) in (draft.objectives || []).filter((g) => !g.hidden)"
+          :key="i"
+        >
+          {{ g.done ? "✓" : "○" }} {{ g.text }}
+        </p></template
       >
     </article>
     <div class="row">

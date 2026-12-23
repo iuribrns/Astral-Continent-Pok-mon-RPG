@@ -69,3 +69,19 @@ A auditoria contou 1.025 espécies, 1.579 formas, 938 golpes, 665.810 registros 
 - Efeitos e descrições da fonte continuam em inglês quando não existe tradução. A descrição curta em português usa dados da espécie. Sugestões de interpretação são genéricas para a maioria dos golpes. Condições de evolução complexas dependem de conferência. A tela de poderes preserva as regras existentes.
 - Não executados nesta revisão por falta de ambiente ou cenário correspondente — dispositivos físicos, Safari e Firefox, rede móvel instável, leitor de tela real, Lighthouse pós-alterações e recuperação de um banco real. A geração do PDF não substitui revisão visual de todas as páginas impressas.
 - Próxima ação técnica sugerida — modelar múltiplos combatentes e efeitos por turno em `src/world.js`, integrar a equipe do NPC em `src/Encounter.vue` e acrescentar testes de reversão e conflito em `server/group.test.js`. Para uso remoto ainda é preciso configurar hospedagem Node com HTTPS, disco persistente e backups.
+
+## v4 · diagnóstico antes da implementação
+
+Base 0a22ff5 de portal-astral, sem alterações pendentes. Branch local expedicoes-astral-v4. A distribuição Vite relativa fica em dist. O portal usa rotas hash, astral:journal:v1, IndexedDB astral-media, backup v2 e SQLite opcional. Dados importados da PokéAPI e Showdown.
+
+- Pronto na base · portal, Lore, parceiros, aprovação, identidade de cada exemplar, equipe e PC, Mochila, migração e recuperação. Passaram os testes de servidor e três cenários de jornada em Chromium incluindo backup com fotos.
+- Parcial · catálogo de itens e habilidades integrado à Nacional, campo Shiny por exemplar, locais, sala manual, captura, recompensas e projeção por jogador.
+- Ausente · Dex de Brilhantes histórica, rotas das Dex especiais, Bolsa unificada, escalações independentes, tabelas congeladas, 1d30 crítico e rastros.
+- Plano · preservar os IDs de team e as caixas em box, acrescentar índices e vínculos por ID, testar a mesa fictícia e conferir o build sem publicar.
+
+## v4 · entrega local
+
+- Preservados portal, Lore, parceiros elegíveis, rotas antigas, backup e exemplares por ID. O cadastro inicial segue a regra anterior. As mudanças pequenas e aditivas do SQLite estão em server/schema.sql. Nada foi executado em produção.
+- Implementados os três índices de Dex, a Bolsa e o construtor, os cinco modelos de área, ajuste de faixas, 1d30 físico e digital, rastros, prévia e correções do mestre, bloqueio de equipes, captura e histórico. O mural vincula locais, NPCs e missões por visibilidade e oculta objetivos privados.
+- Testes com personagens fictícios, cobertura e comandos estão no [relatório da v4](docs/v4/README.md). As verificações locais incluem 26 casos Node, 56 casos de navegador, simulação HTTP privada, auditorias de catálogo e imagens e execução sob o caminho do Pages. A v3 segue publicada.
+- Próximas tarefas técnicas para ampliar o escopo legado são agrupar vários selvagens em uma rodada com captura por ID e integrar as criações do laboratório às regras de ficha. O serviço compartilhado remoto ainda depende de hospedagem persistente e HTTPS.

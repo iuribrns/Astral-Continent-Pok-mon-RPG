@@ -59,6 +59,24 @@ export const monSchema = z.looseObject({
   manual: z.array(z.union([count, z.literal("")])).length(6),
   box: text,
 });
+const formation = z
+  .looseObject({
+    ids: z.array(id).min(1).max(6),
+    reserves: z.array(id).max(5),
+    order: z.array(id).max(6).optional(),
+    name: text.optional(),
+  })
+  .refine((t) => {
+    const all = [...t.ids, ...t.reserves];
+    return (
+      all.length <= 6 &&
+      new Set(all).size === all.length &&
+      (!t.order ||
+        (t.order.length === all.length &&
+          new Set(t.order).size === all.length &&
+          t.order.every((k) => all.includes(k))))
+    );
+  });
 export const sheetSchema = z
   .looseObject({
     id,
@@ -75,6 +93,8 @@ export const sheetSchema = z
     extra: z.record(z.string(), text),
     balance: count,
     team: z.array(monSchema),
+    formations: z.array(formation).optional(),
+    lastFormation: formation.optional(),
     dex: z.record(
       z.string().regex(/^\d+$/),
       z.looseObject({ state: count, forms: z.array(count) }),
@@ -181,6 +201,24 @@ export function record(s, sid, state = 0, fid) {
   if (fid && !d.forms.includes(fid)) d.forms.push(fid);
   return d;
 }
+export function registerVariant(s, m, state = 2) {
+  const d = record(s, m.sid, state, m.fid);
+  if (!m.shiny) return;
+  const v = (d.brilliant ??= { state: 0, forms: [], firstSeen: date() });
+  v.state = Math.max(state, v.state);
+  if (!v.forms.includes(m.fid)) v.forms.push(m.fid);
+  if (state === 2) {
+    const at = m.capture || date();
+    if (!v.firstCapture || at < v.firstCapture) v.firstCapture = at;
+    if (!(v.captured ??= []).includes(m.fid)) v.captured.push(m.fid);
+  }
+}
+export function migrateVariants(s) {
+  for (const m of s.team)
+    if (m.shiny && !s.dex[m.sid]?.brilliant?.captured?.includes(m.fid))
+      registerVariant(s, m);
+  return s;
+}
 export function receive(s, m, origin) {
   if (s.team.some((x) => x.id === m.id)) throw Error("Exemplar duplicado");
   m.box = s.team.filter((x) => !x.box).length >= 6 ? s.boxes[0] : "";
@@ -188,7 +226,7 @@ export function receive(s, m, origin) {
   s.team.push(m);
   if (s.deferred) delete s.deferred;
   if (!s.partner) s.partner = m.id;
-  record(s, m.sid, 2, m.fid);
+  registerVariant(s, m);
 }
 export function item(s, i, delta, reason) {
   if (!Number.isInteger(delta) || !delta || !Number.isInteger(+i) || +i <= 0)

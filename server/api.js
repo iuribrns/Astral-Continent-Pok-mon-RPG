@@ -10,6 +10,7 @@ import {
 } from "../src/admission.js";
 import { pack } from "../src/archive.js";
 import { mediaStore } from "./media.js";
+import { locks } from "../src/expedition.js";
 import { card, command, project } from "../src/world.js";
 import { changes, rule } from "../src/policy.js";
 import { DatabaseSync } from "node:sqlite";
@@ -24,6 +25,7 @@ import {
   config,
   configSchema,
   sheetSchema,
+  migrateVariants,
   transfer,
   item,
 } from "../src/model.js";
@@ -80,7 +82,7 @@ export function backend(file, bootstrap) {
         decode(x.body),
       ]),
     );
-    return s;
+    return migrateVariants(s);
   }
   function giveFirst(s, d) {
     validateChoice(d, catalog);
@@ -303,6 +305,15 @@ export function backend(file, bootstrap) {
             tera,
             dmax,
             gmax,
+            place,
+            session,
+            attempt,
+            face,
+            source,
+            origin,
+            capture,
+            sex,
+            ball,
           } = m;
           return {
             id,
@@ -331,12 +342,26 @@ export function backend(file, bootstrap) {
             tera,
             dmax,
             gmax,
+            place,
+            session,
+            attempt,
+            face,
+            source,
+            origin,
+            capture,
+            sex,
+            ball,
           };
         });
         const dex = Object.fromEntries(
           Object.entries(s.dex).map(([k, d]) => [
             k,
-            { state: d.state, forms: d.forms, date: d.date },
+            {
+              state: d.state,
+              forms: d.forms,
+              date: d.date,
+              brilliant: d.brilliant,
+            },
           ]),
         );
         return {
@@ -480,6 +505,20 @@ export function backend(file, bootstrap) {
         all = rows.map((r) => get(r.id)),
         before = all.map((s) => JSON.stringify(s));
       const w = world();
+      const context = { ...catalog, version: settings().version };
+      if (q.event.op === "exploreRoll" && user.gm) {
+        const v = w.encounters.find((e) => e.id === q.event.id)?.expedition
+          ?.version;
+        deny(Number.isInteger(v) && catalog.groups[v]);
+        const read = (key) =>
+          JSON.parse(
+            readFileSync(
+              new URL("../public/data/" + key + ".json", import.meta.url),
+            ),
+          );
+        context.wildSpecies = read("wildSpecies");
+        context.wildMoves = read("wild" + v);
+      }
       command(
         w,
         all,
@@ -488,12 +527,15 @@ export function backend(file, bootstrap) {
           ...user,
           own: rows.filter((r) => r.owner === user.id).map((r) => r.id),
         },
-        catalog,
+        context,
         settings().session,
       );
       all.forEach((s, i) => {
         if (before[i] !== JSON.stringify(s)) save({ id: rows[i].owner }, s);
       });
+      run("DELETE FROM formation_slots");
+      for (const slot of locks(w, all).values())
+        run("INSERT INTO formation_slots VALUES(?,?,?,?)", ...slot);
       run("UPDATE stage SET body=?", encode(w));
     } else if (action === "access") {
       deny(

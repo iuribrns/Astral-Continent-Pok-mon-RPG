@@ -2,6 +2,21 @@
 
 Auxiliar de RPG de mesa em português. [Ficha](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/#ficha) · [Pokédex](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/#pokedex) · [Lore](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/#lore)
 
+## Expedições v4 · em desenvolvimento local
+
+[Relatório de cobertura, telas e limites](docs/v4/README.md). A v4 usa a mesma instalação local e o mesmo servidor privado descritos abaixo. O GitHub Pages continua com a v3. Para jogar com contas separadas, siga a seção **Servidor privado opcional**. Uma campanha corresponde a um arquivo SQLite.
+
+### Primeira sessão
+
+1. O mestre cria dois convites individuais e aprova as fichas enviadas pelo painel. Em modo local, crie e aprove duas fichas fictícias e use o seletor para alternar entre elas.
+2. Em **Visão do mestre → Mundo → Local**, preencha o nome e a região. Abra **Encontros**, adicione **Caverna rochosa**, confira as chances, marque **Habilitar subárea** e salve. O mapa permite posicionar esse local. O nome da região, o local, a subárea, o horário e o clima serão compartilhados ao chamar o grupo, mesmo com um local salvo em segredo. As espécies continuam privadas.
+3. Em **Encontros**, marque os participantes, escolha a área e o limite e selecione **Fixar tabela e chamar grupo**. Uma tentativa corresponde a um grupo. Para explorar em separado, crie tentativas diferentes.
+4. Cada jogador abre **Bolsa → Montar equipe**, toca no encontro, escolhe os titulares, marca eventuais reservas e confirma. Salvar um modelo não confirma a escalação. A primeira vaga titular define a entrada. A equipe habitual só muda por comando explícito.
+5. O mestre verifica quem está pronto, bloqueia as equipes e rola o 1d30 ou registra a face natural do dado físico. Com três rastros, combine antes se vão guardar as marcas ou seguir uma pista. Revise a prévia e escolha silhueta ou identidade. A identidade permite registrar o avistamento.
+6. Conduza as rodadas. Para capturar, escolha o treinador, a bola, o consumo e o destino. Ao confirmar, a captura fecha a tentativa e atualiza a Bolsa. Com seis titulares, o novo exemplar vai para a reserva. Sem captura, use **Encerrar encontro** ou **Dispensar sem rastro**. Em **Painel**, distribua as recompensas e confira o recibo no mural.
+
+Acesse a Nacional em `#pokedex`. As abas `#dex/itens`, `#dex/habilidades` e `#dex/brilhantes` também abrem pelo portal público. Para ver seus dados, entre no caderno da ficha e acesse a Pokédex pelo menu. `#bolsa`, `#bolsa/itens`, `#formacao`, `#pc` e `#mochila` usam o personagem atual. O cadastro de iniciais continua excluindo a família de Gible.
+
 ## Portal v3
 
 [Abrir o portal publicado](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/) · [Parceiros](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/#parceiros) · [Como jogar](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/#guia). Consulte [o relatório da v3](docs/v3/README.md) e [a classificação de parceiros](public/data/partners.json).
@@ -88,6 +103,8 @@ git clone --filter=blob:none --no-checkout https://github.com/PokeAPI/sprites.gi
 git -C ../work/images sparse-checkout set sprites/pokemon/other/official-artwork sprites/pokemon/other/home sprites/items
 git -C ../work/images checkout d7b009d97244ac1454f6ef44ed808ad5b9f8edab
 ../work/venv/bin/python scripts/import.py ../work/poke ../work/images
+npm run import:field
+npm run audit:field
 npm run audit:catalog
 node scripts/audit-partners.mjs --write
 npm run audit:partners
@@ -106,7 +123,7 @@ npm run audit:partners
 
 - As descrições, requisitos e efeitos têm a cobertura das fontes. Há 34 variedades Gigantamax sem aprendizado próprio, cinco formas sem habilidade listada e 468 combinações de forma e variante sem arte verificada. A ausência de dados não significa incompatibilidade. Consulte o relatório antes de decidir uma regra de mesa.
 - Atributos usam a fórmula moderna, com ajustes históricos de base, natureza, exceção de Shedinja e valor manual. Regras antigas de DV, jogos com fórmulas especiais, alterações temporárias complexas, efeitos de batalha, condições compostas de evolução, eventos e medicamentos sem regra automática dependem de conferência do mestre.
-- O painel de encontro é manual. Cadastros personalizados são referências separadas. Os formulários não geram um motor completo de regras. O controle de descobertas é um filtro visual sobre dados públicos. O controle de acesso privado é aplicado na API da campanha. A mesa é colaborativa e o dono pode editar seu próprio inventário. O servidor não é um sistema competitivo contra fraude.
+- A exploração usa tabelas de 1d30 ou preparação narrativa. A resolução das batalhas é manual. Cadastros personalizados são referências separadas. Os formulários não geram um motor completo de regras. O controle de descobertas é um filtro visual sobre dados públicos. O controle de acesso privado é aplicado na API da campanha. A mesa é colaborativa e o dono pode editar seu próprio inventário. O servidor não é um sistema competitivo contra fraude.
 - No servidor, o Sharp verifica as imagens. O SQLite armazena os arquivos em uma tabela separada e resolve as referências nos dados autorizados. O cliente recebe as imagens incorporadas às respostas. Galerias extensas aumentam o tráfego. Para uso público do servidor, providencie operação segura, cópias de segurança e revisão de produção. O modo online não está hospedado no GitHub Pages.
 
 Projeto independente de fãs. Pokémon e suas ilustrações pertencem aos respectivos titulares, incluindo The Pokémon Company, Nintendo, Creatures e GAME FREAK. Dados via [PokéAPI](https://github.com/PokeAPI/pokeapi), imagens via [PokéAPI/sprites](https://github.com/PokeAPI/sprites), referências adicionais de [Pokémon Showdown](https://github.com/smogon/pokemon-showdown) via @pkmn/dex 0.11.3. História fornecida pelo grupo, com revisão ortográfica.

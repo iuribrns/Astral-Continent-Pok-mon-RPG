@@ -14,7 +14,12 @@ function stages(list) {
     .filter(Boolean)
     .join(" · ");
 }
-import { ref, computed } from "vue";
+import { ref, computed, nextTick } from "vue";
+async function focusEntry(id) {
+  query.value = "";
+  await nextTick();
+  document.getElementById("registro-" + id)?.focus();
+}
 import { app, sheet, db, form, notify } from "./state";
 import { act, working } from "./session";
 const props = defineProps(["feed", "preview"]);
@@ -85,6 +90,20 @@ async function publish() {
       </details>
     </div>
     <article v-for="e in feed.encounters" :key="e.id" class="card stack">
+      <div v-if="e.plan">
+        <h2>{{ e.area }}</h2>
+        <p v-if="e.marks != null">
+          Rastros · {{ e.marks }}/3 · {{ e.indication }}
+          {{ e.hints.join(" ou ") }}
+        </p>
+        <a class="btn primary" :href="'#formacao/' + e.id">{{
+          e.plan.locked
+            ? "Ver equipe"
+            : e.plan.team
+              ? "Alterar equipe"
+              : "Montar equipe"
+        }}</a>
+      </div>
       <template v-if="e.sid"
         ><Art :f="form(e.sid, e.fid)" :shiny="e.shiny" />
         <h2>{{ db.dex[e.sid].name }} · Rodada {{ e.turn }}</h2>
@@ -133,7 +152,7 @@ async function publish() {
           <label
             >Dado<select v-model="faces">
               <option
-                v-for="f in [4, 6, 8, 10, 12, 20, 100]"
+                v-for="f in [4, 6, 8, 10, 12, 20, 30, 100]"
                 :key="f"
                 :value="f"
               >
@@ -170,7 +189,13 @@ async function publish() {
       </details>
     </div>
     <div class="fields">
-      <article class="card stack" v-for="a in list" :key="a.id">
+      <article
+        class="card stack"
+        v-for="a in list"
+        :key="a.id"
+        :id="'registro-' + a.id"
+        tabindex="-1"
+      >
         <small class="eyebrow"
           >{{
             ["Hipótese", "Pista"].includes(a.kind)
@@ -179,6 +204,16 @@ async function publish() {
           }}{{ a.kind }} · {{ a.session }} {{ a.phase }} {{ a.region }}</small
         >
         <h3>{{ a.title }}</h3>
+        <small v-if="a.category">{{ a.category }}</small>
+        <div v-if="a.related?.length" class="row">
+          <button
+            v-for="link in a.related"
+            :key="link.id"
+            @click="focusEntry(link.id)"
+          >
+            {{ link.kind }} · {{ link.title }}
+          </button>
+        </div>
         <img v-if="a.image" class="whole" :src="a.image" :alt="a.title" />
         <p class="wrap">{{ a.text }}</p>
         <p v-if="a.kind === 'Laboratório'">

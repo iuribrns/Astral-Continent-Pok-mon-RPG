@@ -1,3 +1,4 @@
+import { sample } from "../src/expedition.js";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
@@ -224,6 +225,93 @@ try {
   assert(after.every((s) => s.balance === 100 - 50 * (s.bag[17] || 0)));
   console.log(
     "OK · concorrência HTTP para aprovação, entrega, captura e última unidade",
+  );
+  const g2 = await open("Mestre");
+  const area = sample("Caverna rochosa");
+  area.enabled = true;
+  area.rows.push({ tier: 0, weight: 1, sid: 10, trait: "perto da água" });
+  const place = crypto.randomUUID();
+  await request(g, {
+    op: "entry",
+    entry: { id: place, kind: "Local", title: "Caverna", areas: [area] },
+  });
+  async function openArea() {
+    const id = crypto.randomUUID();
+    await request(g, {
+      op: "expedition",
+      place,
+      revision: 1,
+      area: area.id,
+      targets,
+      id,
+      limit: 2,
+    });
+    return id;
+  }
+  for (let i = 0; i < 3; i++) {
+    const id = await openArea();
+    await request(g, { op: "exploreRoll", id, face: 7 });
+    await request(g, { op: "reveal", id, full: true });
+    await request(g, { op: "close", id });
+  }
+  const attempt = await openArea();
+  for (const p of players) {
+    await route(p, "formacao/" + attempt);
+    await p.reload();
+    await p
+      .getByRole("button", { name: /Escalar/ })
+      .first()
+      .click();
+    await p.getByPlaceholder("Cavernas").fill("Floresta");
+    await p.getByRole("button", { name: "Salvar formação" }).click();
+    await p.getByRole("button", { name: "Floresta", exact: true }).waitFor();
+    await p.getByRole("button", { name: /Confirmar equipe/ }).click();
+    await p.getByText(/Equipe confirmada/).waitFor();
+  }
+  await request(g, { op: "lock", id: attempt });
+  await Promise.all(
+    [g, g2].map((p) =>
+      request(p, {
+        op: "exploreRoll",
+        id: attempt,
+        face: 12,
+        hint: "marcas no solo",
+      }),
+    ),
+  );
+  await Promise.all([g, g2, a, a2, b].map((p) => p.reload()));
+  const campaign = (await request(g)).world;
+  const current = campaign.encounters.filter((e) => e.id === attempt);
+  assert.equal(current.length, 1);
+  assert.deepEqual(current[0].result.weights, [2, 1]);
+  assert.equal(
+    Object.values(campaign.traces)[0].history.filter((t) => t.hint).length,
+    1,
+  );
+  assert.deepEqual((await request(g2)).world.encounters[0], current[0]);
+  for (const p of [a, b, a2]) {
+    const data = await request(p);
+    assert(!JSON.stringify(data).includes(current[0].mon.id));
+    assert.equal(data.sheets[0].formations[0].name, "Floresta");
+  }
+  await request(g, { op: "reveal", id: attempt, full: true, seen: true });
+  await oneSuccess(
+    [g, g2].map((p, i) =>
+      request(p, { op: "capture", id: attempt, person: targets[i] }),
+    ),
+  );
+  await Promise.all([g, g2, a, a2, b].map((p) => p.reload()));
+  const owners = await Promise.all(
+    players.map((p) => request(p).then((x) => x.sheets[0])),
+  );
+  assert.equal(
+    owners.flatMap((x) => x.team).filter((m) => m.id === current[0].mon.id)
+      .length,
+    1,
+  );
+  assert.deepEqual(owners[0], (await request(a2)).sheets[0]);
+  console.log(
+    "OK · duas sessões do mestre, dois jogadores, reconexão, formação, uma cobrança de rastros e uma captura",
   );
   assert.deepEqual(errors, []);
   console.log(

@@ -1,4 +1,8 @@
 <script setup>
+import ExpeditionDesk from "./ExpeditionDesk.vue";
+import RollPanel from "./RollPanel.vue";
+const indication = ref({}),
+  reserve = ref({});
 import { computed, ref } from "vue";
 import { app, db, form, clone, conditions, maxHP, fail, notify } from "./state";
 import { act, cards, working } from "./session";
@@ -107,7 +111,14 @@ async function store() {
 function participants(e) {
   const users = cards.value
     .filter((s) => e.targets.includes(s.id))
-    .flatMap((s) => s.team.filter((m) => !m.box).map((m) => ({ s, m })));
+    .flatMap((s) =>
+      (e.plan
+        ? (e.plan.teams[s.id]?.ids || [])
+            .map((id) => s.team.find((m) => m.id === id))
+            .filter(Boolean)
+        : s.team.filter((m) => !m.box)
+      ).map((m) => ({ s, m })),
+    );
   const npcs = (app.world.entries || [])
     .filter((x) => x.kind === "NPC" && !x.archived)
     .flatMap((s) =>
@@ -147,7 +158,12 @@ function start(e) {
       ...e.arena,
       remaining: Math.max(0, (e.arena?.remaining || 0) - 1),
     },
-    units: (e.lineup || []).flatMap((a) => {
+    units: (
+      e.lineup ||
+      (e.plan
+        ? e.targets.map((person) => ({ mon: e.plan.teams[person].ids[0] }))
+        : [])
+    ).flatMap((a) => {
       const v = all.find((v) => v.m.id === a.mon);
       return v ? [fighter(v, a.stages)] : [];
     }),
@@ -172,18 +188,21 @@ function capture(e) {
       person: person.value,
       consume: consume.value,
       ball: ball.value,
+      reserve: reserve.value[e.id],
+      indication: indication.value[e.id],
     });
 }
 function reveal(e, full) {
-  if (!targets.length) return notify("Selecione os participantes.");
+  if (!e.plan && !targets.length) return notify("Selecione os participantes.");
   const seen =
     full && confirm("Marcar como visto na Pokédex dos participantes?");
   act("reveal", { id: e.id, targets, full, seen });
 }
 </script>
 <template>
+  <ExpeditionDesk :targets="targets" />
   <form class="card stack" @submit.prevent="generate()">
-    <h2>Preparar encontro</h2>
+    <h2>Preparar encontro · narrativo</h2>
     <details v-if="tables.length">
       <summary>Filtrar tabelas de Astral</summary>
       <div class="fields">
@@ -346,202 +365,254 @@ function reveal(e, full) {
     :key="e.id"
     class="card stack"
   >
-    <h2>{{ db.dex[e.mon.sid].name }} · Rodada {{ e.turn }}</h2>
-    <p>
-      {{ e.clue }} · {{ e.mon.hp }} HP · {{ e.mon.condition }} ·
-      {{ e.targets.length }} participantes
-    </p>
-    <div class="row">
-      <button @click="reveal(e, false)">Enviar silhueta</button
-      ><button @click="reveal(e, true)">Revelar identidade</button
-      ><button @click="start(e)">Conduzir rodada</button>
-    </div>
-    <details v-if="e.costs?.length">
-      <summary>Consumo e alterações</summary>
-      <p v-for="(l, i) in e.costs" :key="i">{{ l }}</p>
-    </details>
-    <form
-      v-if="turns[e.id]"
-      class="stack"
-      @submit.prevent="
-        act('turn', turns[e.id]).then((ok) => {
-          if (ok) delete turns[e.id];
-        })
-      "
-    >
-      <label>Relato público<input v-model="turns[e.id].text" /></label>
+    <RollPanel :e="e" :targets="targets" />
+    <template v-if="e.mon">
+      <h2>{{ db.dex[e.mon.sid].name }} · Rodada {{ e.turn }}</h2>
+      <p>
+        {{ e.clue }} · {{ e.mon.hp }} HP · {{ e.mon.condition }} ·
+        {{ e.targets.length }} participantes
+      </p>
+      <div class="row">
+        <button v-if="!e.plan || !e.full" @click="reveal(e, false)">
+          Enviar silhueta</button
+        ><button @click="reveal(e, true)">Revelar identidade</button
+        ><button
+          :disabled="!!e.plan && (!e.plan.locked || !e.revealed)"
+          @click="start(e)"
+        >
+          Conduzir rodada
+        </button>
+      </div>
+      <details v-if="e.costs?.length">
+        <summary>Consumo e alterações</summary>
+        <p v-for="(l, i) in e.costs" :key="i">{{ l }}</p>
+      </details>
+      <form
+        v-if="turns[e.id]"
+        class="stack"
+        @submit.prevent="
+          act('turn', turns[e.id]).then((ok) => {
+            if (ok) delete turns[e.id];
+          })
+        "
+      >
+        <label>Relato público<input v-model="turns[e.id].text" /></label>
+        <div class="fields">
+          <label
+            >HP<input type="number" min="0" v-model="turns[e.id].hp" /></label
+          ><label
+            >Condição<select v-model="turns[e.id].condition">
+              <option v-for="c in conditions" :key="c">{{ c }}</option>
+            </select></label
+          ><label
+            >Golpe<select v-model="turns[e.id].move">
+              <option :value="0">Sem desconto</option>
+              <option v-for="a in e.mon.moves" :key="a.id" :value="a.id">
+                {{ db.moves[a.id].name }} · {{ a.pp }} PP
+              </option>
+            </select></label
+          >
+        </div>
+        <details>
+          <summary>Participante ativo e campo</summary>
+          <details>
+            <summary>Estágios do selvagem</summary>
+            <div class="fields">
+              <label v-for="(k, i) in stageNames" :key="k"
+                >{{ k
+                }}<input
+                  type="number"
+                  min="-6"
+                  max="6"
+                  v-model="turns[e.id].stages[i]"
+                  required
+              /></label>
+            </div>
+          </details>
+          <label
+            >Adicionar combatente<select @change="choose(e, $event.target)">
+              <option value="">Treinadores e NPCs</option>
+              <option
+                v-for="{ s, m, npc } in participants(e)"
+                :key="m.id"
+                :value="m.id"
+              >
+                {{ npc ? "NPC · " + s.title : s.name }} ·
+                {{ m.nick || db.dex[m.sid].name }} · {{ m.hp }} HP
+                {{ m.temp?.name }}
+              </option>
+            </select></label
+          >
+          <div
+            v-for="(u, i) in turns[e.id].units"
+            :key="u.mon"
+            class="card stack"
+          >
+            <template
+              v-for="{ s, m, npc } in participants(e).filter(
+                (a) => a.m.id === u.mon,
+              )"
+              :key="m.id"
+            >
+              <div class="heading">
+                <b
+                  >{{ npc ? s.title : s.name }} ·
+                  {{ m.nick || db.dex[m.sid].name }} ·
+                  {{ m.temp?.name || "Forma atual" }}</b
+                ><button type="button" @click="turns[e.id].units.splice(i, 1)">
+                  Retirar da rodada
+                </button>
+              </div>
+              <div class="fields">
+                <label
+                  >HP do parceiro<input
+                    type="number"
+                    min="0"
+                    required
+                    v-model="u.hp" /></label
+                ><label
+                  >Condição do parceiro<select v-model="u.condition">
+                    <option v-for="c in conditions" :key="c">{{ c }}</option>
+                  </select></label
+                >
+                <label
+                  >Consumir 1 PP<select v-model="u.move">
+                    <option :value="0">Sem desconto</option>
+                    <option
+                      v-for="a in m.moves"
+                      :key="a.id"
+                      :value="a.id"
+                      :disabled="!a.pp"
+                    >
+                      {{ db.moves[a.id].name }} · {{ a.pp }} PP
+                    </option>
+                  </select></label
+                >
+              </div>
+              <details>
+                <summary>Estágios</summary>
+                <div class="fields">
+                  <label v-for="(k, j) in stageNames" :key="k"
+                    >{{ k
+                    }}<input
+                      type="number"
+                      min="-6"
+                      max="6"
+                      required
+                      v-model="u.stages[j]"
+                  /></label>
+                </div>
+              </details>
+            </template>
+            <p v-if="!participants(e).some((a) => a.m.id === u.mon)">
+              Participante indisponível. Reabra a rodada.
+            </p>
+          </div>
+          <div class="fields">
+            <label
+              >Ordem de ação<input v-model="turns[e.id].arena.order" /></label
+            ><label>Clima<input v-model="turns[e.id].arena.weather" /></label
+            ><label>Terreno<input v-model="turns[e.id].arena.terrain" /></label
+            ><label
+              >Efeito e estágios<input
+                v-model="turns[e.id].arena.effect" /></label
+            ><label
+              >Rodadas restantes<input
+                type="number"
+                min="0"
+                max="999"
+                v-model="turns[e.id].arena.remaining"
+            /></label>
+          </div>
+        </details>
+        <button>Registrar rodada</button>
+      </form>
       <div class="fields">
-        <label>HP<input type="number" min="0" v-model="turns[e.id].hp" /></label
-        ><label
-          >Condição<select v-model="turns[e.id].condition">
-            <option v-for="c in conditions" :key="c">{{ c }}</option>
+        <label
+          >Treinador<select v-model="person">
+            <option value="">Escolher participante</option>
+            <option
+              v-for="s in cards.filter((s) => e.targets.includes(s.id))"
+              :key="s.id"
+              :value="s.id"
+            >
+              {{ s.name }} ·
+              {{ s.team.filter((m) => !m.box).length === 6 ? "PC" : "Equipe" }}
+            </option>
           </select></label
         ><label
-          >Golpe<select v-model="turns[e.id].move">
-            <option :value="0">Sem desconto</option>
-            <option v-for="a in e.mon.moves" :key="a.id" :value="a.id">
-              {{ db.moves[a.id].name }} · {{ a.pp }} PP
+          >Poké Bola<select v-model="ball">
+            <option
+              v-for="i in Object.values(db.items).filter(
+                (i) => db.cats[i.category]?.pocket_id === 3,
+              )"
+              :key="i.id"
+              :value="i.id"
+            >
+              {{ i.name }}
             </option>
           </select></label
         >
       </div>
-      <details>
-        <summary>Participante ativo e campo</summary>
-        <details>
-          <summary>Estágios do selvagem</summary>
-          <div class="fields">
-            <label v-for="(k, i) in stageNames" :key="k"
-              >{{ k
-              }}<input
-                type="number"
-                min="-6"
-                max="6"
-                v-model="turns[e.id].stages[i]"
-                required
-            /></label>
-          </div>
-        </details>
-        <label
-          >Adicionar combatente<select @change="choose(e, $event.target)">
-            <option value="">Treinadores e NPCs</option>
-            <option
-              v-for="{ s, m, npc } in participants(e)"
-              :key="m.id"
-              :value="m.id"
-            >
-              {{ npc ? "NPC · " + s.title : s.name }} ·
-              {{ m.nick || db.dex[m.sid].name }} · {{ m.hp }} HP
-              {{ m.temp?.name }}
-            </option>
-          </select></label
-        >
-        <div
-          v-for="(u, i) in turns[e.id].units"
-          :key="u.mon"
-          class="card stack"
-        >
-          <template
-            v-for="{ s, m, npc } in participants(e).filter(
-              (a) => a.m.id === u.mon,
-            )"
-            :key="m.id"
-          >
-            <div class="heading">
-              <b
-                >{{ npc ? s.title : s.name }} ·
-                {{ m.nick || db.dex[m.sid].name }} ·
-                {{ m.temp?.name || "Forma atual" }}</b
-              ><button type="button" @click="turns[e.id].units.splice(i, 1)">
-                Retirar da rodada
-              </button>
-            </div>
-            <div class="fields">
-              <label
-                >HP do parceiro<input
-                  type="number"
-                  min="0"
-                  required
-                  v-model="u.hp" /></label
-              ><label
-                >Condição do parceiro<select v-model="u.condition">
-                  <option v-for="c in conditions" :key="c">{{ c }}</option>
-                </select></label
-              >
-              <label
-                >Consumir 1 PP<select v-model="u.move">
-                  <option :value="0">Sem desconto</option>
-                  <option
-                    v-for="a in m.moves"
-                    :key="a.id"
-                    :value="a.id"
-                    :disabled="!a.pp"
-                  >
-                    {{ db.moves[a.id].name }} · {{ a.pp }} PP
-                  </option>
-                </select></label
-              >
-            </div>
-            <details>
-              <summary>Estágios</summary>
-              <div class="fields">
-                <label v-for="(k, j) in stageNames" :key="k"
-                  >{{ k
-                  }}<input
-                    type="number"
-                    min="-6"
-                    max="6"
-                    required
-                    v-model="u.stages[j]"
-                /></label>
-              </div>
-            </details>
-          </template>
-          <p v-if="!participants(e).some((a) => a.m.id === u.mon)">
-            Participante indisponível. Reabra a rodada.
-          </p>
-        </div>
-        <div class="fields">
-          <label>Ordem de ação<input v-model="turns[e.id].arena.order" /></label
-          ><label>Clima<input v-model="turns[e.id].arena.weather" /></label
-          ><label>Terreno<input v-model="turns[e.id].arena.terrain" /></label
-          ><label
-            >Efeito e estágios<input
-              v-model="turns[e.id].arena.effect" /></label
-          ><label
-            >Rodadas restantes<input
-              type="number"
-              min="0"
-              max="999"
-              v-model="turns[e.id].arena.remaining"
-          /></label>
-        </div>
-      </details>
-      <button>Registrar rodada</button>
-    </form>
-    <div class="fields">
-      <label
-        >Treinador<select v-model="person">
-          <option value="">Escolher participante</option>
-          <option
-            v-for="s in cards.filter((s) => e.targets.includes(s.id))"
-            :key="s.id"
-            :value="s.id"
-          >
-            {{ s.name }} ·
-            {{ s.team.filter((m) => !m.box).length === 6 ? "PC" : "Equipe" }}
-          </option>
-        </select></label
-      ><label
-        >Poké Bola<select v-model="ball">
-          <option
-            v-for="i in Object.values(db.items).filter(
-              (i) => db.cats[i.category]?.pocket_id === 3,
-            )"
-            :key="i.id"
-            :value="i.id"
-          >
-            {{ i.name }}
-          </option>
-        </select></label
+      <label class="check"
+        ><input type="checkbox" v-model="consume" />Descontar da mochila</label
+      ><label class="check"
+        ><input type="checkbox" v-model="reserve[e.id]" />Enviar diretamente à
+        reserva</label
       >
-    </div>
-    <label class="check"
-      ><input type="checkbox" v-model="consume" />Descontar da mochila</label
+      <div class="row">
+        <button
+          class="primary"
+          :disabled="
+            working ||
+            !e.targets.includes(person) ||
+            (!!e.plan && (!e.plan.locked || !e.full))
+          "
+          @click="capture(e)"
+        >
+          Confirmar captura
+        </button>
+      </div></template
     >
+    <label v-if="e.result?.tier === 0 && e.expedition.tracks"
+      >Indício do rastro<input v-model="indication[e.id]"
+    /></label>
     <div class="row">
       <button
-        class="primary"
-        :disabled="working || !e.targets.includes(person)"
-        @click="capture(e)"
+        v-if="e.full || !e.plan"
+        @click="act('close', { id: e.id, indication: indication[e.id] })"
       >
-        Confirmar captura</button
-      ><button @click="act('close', { id: e.id })">Encerrar encontro</button>
+        Encerrar encontro
+      </button>
+      <button v-if="e.plan" @click="act('close', { id: e.id, dismiss: true })">
+        Dispensar sem rastro
+      </button>
     </div>
   </article>
   <details class="card">
     <summary>Arquivo de encontros</summary>
     <p v-for="e in encounters.filter((e) => e.closed)" :key="e.id">
-      {{ e.day }} · {{ e.session }} · {{ db.dex[e.mon.sid].name }} ·
+      {{ e.day }} · {{ e.session }} ·
+      {{ e.mon ? db.dex[e.mon.sid].name : "Sem rolagem" }} · {{ e.area }} ·
+      {{
+        e.result
+          ? e.result.source + " · 1d30 = " + e.result.face
+          : e.expedition
+            ? "Exploração"
+            : "Narrativo"
+      }}
+      · {{ e.outcome }}
+      <span v-if="e.result"
+        >{{ e.result.author }} · {{ e.result.hint || "Sem pista" }} ·
+        {{ e.result.spent ? 3 : 0 }} rastros usados</span
+      >
+      <span v-for="c in e.corrections" :key="c.time">
+        · Correção de {{ c.author }} · {{ c.reason }}</span
+      >
+      <span v-for="(t, id) in e.plan?.teams" :key="id"
+        >{{ cards.find((s) => s.id === id)?.name }} · {{ t.ids.length }} em
+        campo · {{ t.reserves.length }} reservas
+      </span>
       {{ cards.find((s) => s.id === e.winner)?.name || "Encerrado" }} ·
       {{ e.log.join(" / ") }} · {{ e.costs?.join(" / ") }}
     </p>

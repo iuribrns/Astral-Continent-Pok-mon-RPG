@@ -27,3 +27,11 @@ CREATE TABLE IF NOT EXISTS admissions (
  id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES accounts(id), body TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS admissions_owner ON admissions(owner);
+
+-- v4. Apenas vagas bloqueadas. A posse é conferida ao confirmar a transação.
+CREATE UNIQUE INDEX IF NOT EXISTS owner_companion ON companions(sheet,id);
+CREATE TABLE IF NOT EXISTS formation_slots (
+ encounter TEXT NOT NULL, sheet TEXT NOT NULL, position INTEGER CHECK(position BETWEEN 0 AND 5),
+ companion TEXT UNIQUE NOT NULL, PRIMARY KEY(encounter,sheet,position),
+ FOREIGN KEY(sheet,companion) REFERENCES companions(sheet,id) DEFERRABLE INITIALLY DEFERRED
+);

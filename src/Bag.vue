@@ -4,6 +4,7 @@ import { Plus, Star, Wallet, Search } from "@lucide/vue";
 import {
   db,
   sheet,
+  page,
   param,
   sub,
   nameOf,
@@ -18,13 +19,13 @@ import {
 import { item } from "./model";
 import { itemName, pocket } from "./dex";
 const s = sheet.value,
-  add = ref(!!db.value.items[param.value]),
-  id = ref(+param.value || 0),
+  add = ref(page.value === "mochila" && !!db.value.items[param.value]),
+  id = ref(+(page.value === "bolsa" ? sub.value : param.value) || 0),
   query = ref(""),
   filter = ref(""),
   qty = ref(1),
   limit = ref(30),
-  target = ref(sub.value || s.team[0]?.id),
+  target = ref((page.value === "mochila" && sub.value) || s.team[0]?.id),
   fav = ref(false);
 const selected = computed(() => db.value.items[id.value]),
   m = computed(() => s.team.find((x) => x.id === target.value));
@@ -171,14 +172,15 @@ function money() {
       <small class="eyebrow"
         >{{ s.name }} · ₽ {{ s.balance.toLocaleString("pt-BR") }}</small
       >
-      <h1>{{ add ? "Catálogo de itens" : "Mochila" }}</h1>
+      <h1>{{ add ? "Catálogo de itens" : "Itens" }}</h1>
     </div>
     <button class="primary" @click="toggle">
-      <Plus v-if="!add" />{{ add ? "Voltar à mochila" : "Adicionar item" }}
+      <Plus v-if="!add" />{{ add ? "Voltar aos itens" : "Adicionar item" }}
     </button>
   </div>
   <div class="row">
-    <button v-if="sub" @click="back('equipe')">Voltar ao parceiro</button
+    <button v-if="page === 'mochila' && sub" @click="back('equipe')">
+      Voltar ao parceiro</button
     ><button @click="money"><Wallet />Ajustar saldo</button
     ><button v-if="!add" @click="toggle">Catálogo de itens</button
     ><a href="#campanha/trocas">Transferir</a>
@@ -259,7 +261,7 @@ function money() {
       </button>
     </div>
     <p v-if="!results.length">
-      {{ entries.length ? "Nenhum resultado." : "A mochila está vazia." }}
+      {{ entries.length ? "Nenhum resultado." : "O bolso está vazio." }}
     </p>
     <div v-for="i in results.slice(0, limit)" :key="i.id" class="line">
       <button class="plain grow" @click="choose(i.id)">

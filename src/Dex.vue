@@ -1,4 +1,18 @@
 <script setup>
+import FieldDex from "./FieldDex.vue";
+import { effect, quantities, uses } from "./field";
+import { view } from "./session";
+import { nameOf } from "./state";
+import { registerVariant } from "./model";
+function mark() {
+  if (!shiny.value || !sheet.value) return seen(s.value.id, 1, chosen.value.id);
+  registerVariant(
+    sheet.value,
+    { sid: s.value.id, fid: chosen.value.id, shiny: true },
+    1,
+  );
+  save();
+}
 import { computed, ref, watch } from "vue";
 import {
   Search,
@@ -104,6 +118,7 @@ const activeFilters = computed(
     ).length,
 );
 async function fetchPage() {
+  if (page.value === "dex") return;
   failure.value = false;
   try {
     if (listing) {
@@ -266,7 +281,30 @@ function openForm(id) {
 }
 </script>
 <template>
-  <template v-if="listing">
+  <div v-if="listing || page === 'dex'" class="row">
+    <a
+      v-for="(label, path) in {
+        pokedex: 'Pokédex',
+        'dex/itens': 'Dex de Itens',
+        'dex/habilidades': 'Dex de Habilidades',
+        'dex/brilhantes': 'Dex de Brilhantes',
+      }"
+      :key="path"
+      :href="'#' + path"
+      class="btn"
+      :class="{ primary: path === (listing ? 'pokedex' : 'dex/' + param) }"
+      @click="path === 'pokedex' && (f.kind = 'dex')"
+      >{{ label }}</a
+    >
+  </div>
+  <FieldDex
+    v-if="
+      page === 'dex' && ['itens', 'habilidades', 'brilhantes'].includes(param)
+    "
+    :kind="param"
+    :guest="guest"
+  />
+  <template v-else-if="listing">
     <div class="heading">
       <div>
         <small class="eyebrow">Enciclopédia</small>
@@ -518,7 +556,14 @@ function openForm(id) {
               "
               ><Plus />Adicionar à ficha</a
             ><button
-              v-if="!entries[s.id]?.state"
+              v-if="
+                shiny && !entries[s.id]?.brilliant?.forms.includes(chosen.id)
+              "
+              @click="mark"
+            >
+              Registrar brilhante</button
+            ><button
+              v-else-if="!entries[s.id]?.state"
               @click="seen(s.id, 1, chosen.id)"
             >
               Registrar avistamento</button
@@ -569,20 +614,54 @@ function openForm(id) {
           ><p>
             {{ pocket(s) }} · {{ pretty(db.cats[s.category]?.identifier) }} ·
             {{ s.price ? "₽ " + s.price : "Preço não informado" }} ·
-            {{ sheet?.bag[s.id] || 0 }} na mochila
+            <span v-if="sheet"
+              >{{ quantities(sheet, s.id).total }} na Bolsa ·
+              {{ quantities(sheet, s.id).equipped.length }} equipados</span
+            >
           </p>
-          <p>{{ s.flags.map((k) => pretty(db.flags[k])).join(" · ") }}</p>
+          <p>
+            {{ s.flags.map((k) => uses[k] || pretty(db.flags[k])).join(" · ") }}
+            {{ s.flags.includes(2) ? "" : " · Consumo não indicado" }}
+          </p>
+          <template v-if="sheet">
+            <a
+              v-for="m in quantities(sheet, s.id).equipped"
+              :key="m.id"
+              :href="'#companheiro/' + m.id"
+              >Equipado em {{ nameOf(m) }}</a
+            >
+            <p
+              v-for="x in view?.entries.filter(
+                (x) => x.kind === 'Loja' && x.sku === s.id,
+              )"
+              :key="x.id"
+            >
+              Loja · {{ x.title }} · ₽ {{ x.price }}
+            </p></template
+          >
+          <p v-if="data.machines.length">Máquinas compatíveis</p>
           <p v-if="s.z">{{ s.z.text }}</p>
           <a v-for="[v, m] in data.machines" :key="v" :href="'#move/' + m"
             >{{ pretty(db.groups[v]) }} · {{ db.moves[m]?.name }}</a
-          ><a
-            v-if="sheet"
-            class="btn primary"
-            :href="sheet ? '#mochila/' + s.id : '#criar'"
-            >Receber na mochila</a
+          ><a v-if="sheet" class="btn primary" :href="'#bolsa/itens/' + s.id"
+            >Abrir na Bolsa</a
           ></template
         >
-        <p v-if="page === 'ability'">Geração {{ s.gen }}</p>
+        <template v-if="page === 'ability'"
+          ><p>Geração {{ s.gen }} · {{ effect(s.id) }}</p>
+          <template v-if="sheet"
+            ><h3>Meus Pokémon com esta habilidade</h3>
+            <a
+              v-for="m in sheet.team.filter((m) => m.ability === s.id)"
+              :key="m.id"
+              :href="'#companheiro/' + m.id"
+              >{{ nameOf(m) }}</a
+            >
+            <p v-if="!sheet.team.some((m) => m.ability === s.id)">
+              Nenhum exemplar com esta habilidade ativa.
+            </p></template
+          ></template
+        >
         <details v-if="data.prices?.length">
           <summary>Preços por versão</summary>
           <p v-for="([v, k, b, sell], i) in data.prices" :key="i">
@@ -701,7 +780,9 @@ function openForm(id) {
             {{
               page === "ability" && a.abilities.find((b) => b[0] === s.id)?.[1]
                 ? "· Oculta"
-                : ""
+                : page === "ability"
+                  ? "· Comum"
+                  : ""
             }}</a
           >
         </details>

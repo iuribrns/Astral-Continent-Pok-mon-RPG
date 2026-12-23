@@ -1,4 +1,5 @@
 <script setup>
+import { locks } from "./expedition";
 import Bulletin from "./Bulletin.vue";
 import Passport from "./Passport.vue";
 import { view } from "./session";
@@ -97,6 +98,8 @@ async function proposal() {
   else {
     if (!confirm("Receber como " + dest.name + "?")) return;
     try {
+      if (locks(app.world, app.sheets).has(offer.key))
+        throw Error("Pokémon em batalha");
       transfer(s, dest, offer);
       if (await save()) notify("Transferência concluída");
     } catch (e) {
@@ -252,6 +255,7 @@ async function apply() {
     const mons = sheets.flatMap((s) => s.team.map((m) => m.id));
     if (new Set(mons).size !== mons.length)
       throw Error("Um exemplar já pertence a outra ficha.");
+    locks(snapshot.world, sheets);
     await saveLocalWorld(snapshot, true);
   } catch (e) {
     return fail(e);
@@ -535,7 +539,7 @@ function end() {
     <h2>Rolador de dados</h2>
     <label
       >Dado<select v-model="faces">
-        <option v-for="n in [4, 6, 8, 10, 12, 20, 100]" :key="n" :value="n">
+        <option v-for="n in [4, 6, 8, 10, 12, 20, 30, 100]" :key="n" :value="n">
           d{{ n }}
         </option>
       </select></label

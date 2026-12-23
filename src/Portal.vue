@@ -86,7 +86,7 @@ watch(path, () => {
   dialog.value?.close();
 });
 const current = computed(() =>
-  ["move", "item", "especie", "ability"].includes(page.value)
+  ["dex", "move", "item", "especie", "ability"].includes(page.value)
     ? "pokedex"
     : page.value,
 );

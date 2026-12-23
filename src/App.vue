@@ -76,14 +76,14 @@ import {
 const Trainer = defineAsyncComponent(() => import("./Trainer.vue"));
 const Dex = defineAsyncComponent(() => import("./Dex.vue"));
 const Team = defineAsyncComponent(() => import("./Team.vue"));
-const Bag = defineAsyncComponent(() => import("./Bag.vue"));
+const Collection = defineAsyncComponent(() => import("./Collection.vue"));
 const Campaign = defineAsyncComponent(() => import("./Campaign.vue"));
 import Lore from "./Lore.vue";
 const nav = [
   ["ficha", "Ficha", Contact],
   ["equipe", "Equipe", PawPrint],
   ["pokedex", "Pokédex", ScanLine],
-  ["mochila", "Mochila", Backpack],
+  ["bolsa", "Bolsa", Backpack],
   ["campanha", "Campanha", Users],
   ["lore", "Lore", BookOpen],
 ];
@@ -93,13 +93,16 @@ const tab = computed(
       criar: "ficha",
       revisar: "ficha",
       editar: "ficha",
-      pc: "equipe",
+      pc: "bolsa",
+      mochila: "bolsa",
+      formacao: "equipe",
+      dex: "pokedex",
       adicionar: "equipe",
       companheiro: "equipe",
       especie: "pokedex",
       move: "pokedex",
       ability: "pokedex",
-      item: "mochila",
+      item: "pokedex",
     })[page.value] || page.value,
 );
 const dark = ref(localStorage.astralTheme === "dark"),
@@ -263,7 +266,9 @@ init();
           <a
             v-if="sheet && !master"
             href="#campanha/mural"
-            aria-label="Notificações"
+            :aria-label="
+              unread ? 'Notificações · ' + unread + ' por ler' : 'Notificações'
+            "
             ><Bell /> {{ unread || "" }}</a
           >
           <span
@@ -328,7 +333,7 @@ init();
           class="card stack"
           v-else-if="
             !sheet &&
-            ((['equipe', 'mochila', 'ficha'].includes(tab) &&
+            ((['equipe', 'bolsa', 'ficha'].includes(tab) &&
               !['criar', 'revisar', 'item'].includes(page)) ||
               (tab === 'campanha' && !['backup', 'mestre'].includes(param)))
           "
@@ -339,8 +344,11 @@ init();
         </div>
         <Trainer v-else-if="tab === 'ficha'" :key="path" />
         <Dex v-else-if="tab === 'pokedex' || page === 'item'" :key="path" />
+        <Collection
+          v-else-if="tab === 'bolsa' || page === 'formacao'"
+          :key="path"
+        />
         <Team v-else-if="tab === 'equipe'" :key="path" />
-        <Bag v-else-if="tab === 'mochila'" />
         <Campaign v-else-if="tab === 'campanha'" />
         <Lore v-else-if="tab === 'lore'" />
         <a v-else href="#ficha">Página não encontrada. Voltar à ficha</a>

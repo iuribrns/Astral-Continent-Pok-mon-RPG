@@ -1,3 +1,4 @@
+import { migrateVariants } from "./model";
 import { rule } from "./policy";
 import { persist, retrieve } from "./archive";
 import { reactive, ref, shallowRef, computed, watch, nextTick } from "vue";
@@ -118,12 +119,15 @@ export const path = ref(""),
 export const refreshed = ref(0);
 export const publicMode = ref(true);
 const positions = {};
+export function restorePosition() {
+  window.scrollTo(0, positions[path.value] || 0);
+}
 history.scrollRestoration = "manual";
 function change() {
   positions[path.value] = window.scrollY;
   const next = location.hash.slice(1) || "inicio";
   if (
-    !["pokedex", "especie", "item", "move", "ability", "lore"].includes(
+    !["pokedex", "dex", "especie", "item", "move", "ability", "lore"].includes(
       next.split("/")[0],
     )
   )
@@ -459,7 +463,7 @@ export async function init() {
         if (!old.version) await persist({}, localSnapshot);
         for (const s of old.sheets) sheetSchema.parse(s);
         configSchema.parse(old.config);
-        app.sheets = old.sheets;
+        app.sheets = old.sheets.map(migrateVariants);
         app.config = old.config;
         app.submissions = old.submissions || [];
         app.world = old.world || {};
