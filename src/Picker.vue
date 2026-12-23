@@ -1,6 +1,7 @@
 <script setup>
+import { pocket, itemName } from "./dex";
 import { ref, computed } from "vue";
-import { db, species, form, num, match, permitted } from "./state";
+import { db, species, form, num, norm, match, permitted } from "./state";
 import { Search, Check } from "@lucide/vue";
 const props = defineProps({ kind: { default: "dex" }, hint: String });
 const model = defineModel();
@@ -13,7 +14,11 @@ const list = computed(() =>
     : Object.values(db.value[props.kind])
   )
     .filter(
-      (x) => match(x, query.value) && (props.kind !== "dex" || permitted(x)),
+      (x) =>
+        (match(x, query.value) ||
+          (props.kind === "items" &&
+            norm(itemName(x) + " " + pocket(x)).includes(norm(query.value)))) &&
+        (props.kind !== "dex" || permitted(x)),
     )
     .slice(0, query.value ? 12 : 6),
 );
@@ -40,7 +45,8 @@ const list = computed(() =>
           :f="kind === 'dex' ? form(x.id) : x"
         /><span
           ><small>{{ num(x.id) }}</small
-          >{{ x.name }}</span
+          >{{ kind === "items" ? itemName(x) : x.name
+          }}<small v-if="kind === 'items'">{{ pocket(x) }}</small></span
         ><Check v-if="model === x.id" />
       </button>
     </div>

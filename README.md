@@ -2,7 +2,13 @@
 
 Auxiliar de RPG de mesa em português. [Ficha](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/#ficha) · [Pokédex](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/#pokedex) · [Lore](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/#lore)
 
-## Versão publicada
+## Portal v3
+
+Esta revisão está na branch local `portal-astral-v3`. Os links acima apontam para a versão anterior no GitHub Pages. Consulte [o relatório da v3](docs/v3/README.md) e [a classificação de parceiros](public/data/partners.json).
+
+![Panorama de Astral](docs/v3/portal-claro-1440.png)
+
+### Versão publicada
 
 O código-fonte está em `portal-astral`. O [GitHub Pages](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/) usa os arquivos estáticos da branch `gh-pages`. As fichas da versão pública ficam no navegador de cada participante. Consulte [o relatório de verificação](PROGRESSO.md) para ver os testes e as limitações.
 
@@ -13,15 +19,19 @@ npm ci
 npm run dev -- --host 127.0.0.1 --port 5173
 ```
 
-Acesse http://127.0.0.1:5173/#ficha. Use o mesmo endereço em cada sessão. Protocolo, domínio e porta fazem parte da identificação do armazenamento local. Os links internos usam hash e a compilação usa caminhos relativos.
+Acesse http://127.0.0.1:5173/. Use o mesmo endereço em cada sessão. Protocolo, domínio e porta fazem parte da identificação do armazenamento local. Os links internos usam hash e a compilação usa caminhos relativos.
 
 ## Duas maneiras de usar
 
-**GitHub Pages** serve arquivos estáticos. Para começar, preencha o nome fictício, avance pela história, escolha o parceiro na Jornada e revise a ficha. O seletor no topo permite criar e alternar personagens. Na Equipe, toque no companheiro para controlar HP e PP ou consultar evoluções. Em Campanha → Ferramentas do mestre, escolha as regras. Habilite os recursos do personagem em Campanha → Encontro.
+**Modo local** funciona em hospedagem estática. A raiz e `#inicio` abrem a paisagem com a hora do dispositivo. No portal você pode visitar o mapa, marcar um capítulo da Lore e consultar a Nacional sem alterar seu progresso. Em Parceiros, use a busca ou os filtros. O sorteio abre a prévia de uma espécie. A confirmação guarda a preferência. Em **Começar jornada → Criar ficha**, preencha o nome fictício, avance pela história, escolha o parceiro na Jornada e revise a ficha.
+
+Use **Enviar para aprovação → Visão do mestre → Aprovar ficha** para testar os dois papéis no mesmo navegador. Entre por **Continuar jornada** ou **Minhas jornadas**. Se escolher depois, abra a primeira vaga em Equipe para usar a mesma seleção. O mestre também pode entregar um exemplar pela narrativa. Uma ficha aprovada não recebe o kit duas vezes.
+
+O seletor no topo permite criar e alternar personagens. Na Equipe, toque no companheiro para controlar HP e PP ou consultar evoluções. Em Campanha → Ferramentas do mestre, escolha as regras. Habilite os recursos do personagem em Campanha → Encontro.
 
 Nesse modo, quem usa o mesmo perfil do navegador pode ver todas as fichas locais e atuar como mestre. Os dados ficam no armazenamento do navegador, inclusive retratos e mapas. Use um dispositivo de confiança. Limpar os dados do site apaga as fichas. A versão anterior é lida no mesmo navegador, com o texto livre preservado em notas privadas. A página busca as imagens da PokéAPI no GitHub conforme a grade é exibida.
 
-**Campanha → Backup** reúne as cópias. O JSON v2 usa um manifesto e arquivos incorporados, com referências relativas como `images/1.webp`. A ficha e o inventário permanecem em `astral:journal:v1` com versão interna 2. Imagens e a cópia do registro anterior à conversão ficam no IndexedDB `astral-media`. A opção de baixar o original recupera a versão anterior nesse navegador. Os textos das antigas chaves `astral:Treinador` e similares são conservados.
+**Campanha → Backup** reúne as cópias. O arquivo pessoal local inclui os pedidos enviados. Rascunhos ainda não enviados ficam no armazenamento deste navegador, na sessão da aba quando conectado. O JSON v2 usa um manifesto e arquivos incorporados, com referências relativas como `images/1.webp`. A ficha e o inventário permanecem em `astral:journal:v1` com versão interna 2. Imagens e a cópia do registro anterior à conversão ficam no IndexedDB `astral-media`. A opção de baixar o original recupera a versão anterior nesse navegador. Os textos das antigas chaves `astral:Treinador` e similares são conservados.
 
 - Exporte as fichas privadas antes de mudar de dispositivo. A cópia local inclui as fichas do perfil e o planejamento do mestre. Guarde-a em local seguro.
 - Para restaurar uma cópia local, escolha um JSON v1 ou v2 de até 48 MB, confira os nomes, os arquivos e as coincidências e confirme. O navegador baixa primeiro uma cópia do estado atual. A restauração substitui fichas coincidentes e a configuração, conserva as demais e verifica a duplicidade de exemplares. Teste em outro perfil antes de substituir dados importantes.
@@ -38,17 +48,23 @@ cp .env.example .env
 ```
 
 1. Coloque o código gerado em `FIRST_INVITE` no arquivo local `.env`. Mantenha o banco e o arquivo de ambiente fora de `dist` e do Git. Execute `npm run private` e acesse http://127.0.0.1:8080.
-2. Clique em **Tenho um convite**. Cadastre um usuário, uma senha de pelo menos dez caracteres e o código inicial. A primeira conta é mestre e também pode criar fichas. O código inicial só é aceito com o banco vazio.
-3. Em **Campanha → Ferramentas do mestre**, gere um código por participante. Envie em privado o endereço do servidor e o código individual. Cada código vale por sete dias, só pode ser usado uma vez e pode ser revogado antes do cadastro. Para acesso remoto, hospede o processo Node com disco persistente e HTTPS. O endereço local só é acessível na máquina do servidor.
-4. O servidor aplica `server/schema.sql` ao iniciar. Sessões expiram em sete dias. Cada dono recebe suas fichas, os demais recebem identificação básica dos personagens e dados compartilhados. Notas do mestre ficam separadas. Há atualização periódica a cada 5 segundos em aba visível. Diante de conflito, exporte o rascunho antes de atualizar. Uma proposta pendente precisa ser refeita se as fichas mudarem.
-5. Para importar, entre na conta de destino, abra **Campanha → Backup**, escolha o arquivo pessoal e confirme os nomes e o destino. Cada ID importado é registrado na mesa. Uma nova importação ignora os já migrados. A conta não recebe automaticamente dados locais, configuração do mestre ou arquivos de outras contas. Escolha um arquivo que contenha somente as suas fichas. Cada requisição privada comporta até 16 milhões de caracteres.
+2. Clique em **Entrar com convite**. Cadastre um usuário, uma senha de pelo menos dez caracteres e o código inicial. A primeira conta é mestre e também pode criar fichas. O código inicial só é aceito com o banco vazio.
+3. Em **Minhas jornadas → Visão do mestre → Administração → Contas, convites, permissões, kits e regras**, defina o limite de participantes e gere um código por participante. Copie o destino de **Link individual** e envie em privado. O endereço termina em `#convite/CÓDIGO` e abre o cadastro com o código preenchido. Para um participante com conta, use **Já tenho conta**. Cada código vale por sete dias, só pode ser usado uma vez e pode ser revogado antes do cadastro. Ao receber o pedido, confira a fila em **Visão do mestre → Painel** e aprove. O jogador abre **Continuar jornada**. Para acesso remoto, hospede o processo Node com disco persistente e HTTPS. O endereço local só é acessível na máquina do servidor.
+4. O servidor aplica `server/schema.sql` ao iniciar. Sessões expiram em sete dias. Cada dono recebe suas fichas, os demais recebem identificação básica dos personagens e dados compartilhados. Notas do mestre ficam separadas. Uma conexão HTTP autenticada sinaliza alterações e o navegador busca somente o estado autorizado. A aba visível também faz uma conferência a cada 5 segundos. Proxies podem atrasar o sinal se acumularem a resposta em buffer. Diante de conflito, exporte o rascunho antes de atualizar. Uma proposta pendente precisa ser refeita se as fichas mudarem.
+5. Para importar, entre na conta de destino, abra **Campanha → Backup**, escolha o arquivo pessoal e confirme os nomes e o destino. Importações de jogadores passam pela revisão do mestre. Cada ID importado é registrado na mesa. Uma nova importação ignora os já migrados. A conta não recebe automaticamente dados locais, configuração do mestre ou arquivos de outras contas. Escolha um arquivo que contenha somente as suas fichas. Cada requisição privada comporta até 16 milhões de caracteres.
 6. Para uma recuperação completa, pare o servidor e copie o arquivo indicado por `DB_FILE` e os arquivos auxiliares de mesmo nome com sufixos `-wal` e `-shm`, se existirem. Guarde tudo em pasta privada. Para ensaiar a recuperação, copie o conjunto para outra pasta e inicie com `DB_FILE=./recuperacao/astral.sqlite PORT=4391 npm run private`. O mestre também pode baixar uma cópia administrativa JSON para inspeção ou restauração **local**. Ela contém o mundo, o planejamento, o inventário e os dados operacionais das equipes. Ela exclui contas, senhas, sessões, convites, cofre do servidor, fila de aprovação e diários pessoais. Proteja esse arquivo.
 
 O serviço mantém uma mesa por arquivo SQLite. Use outro banco e outra porta para uma segunda campanha. As novas tabelas são criadas de forma aditiva. O arquivo de ambiente de exemplo usa a porta 8080 para computadores pessoais. Em um ambiente Cloud, prefira uma porta livre como 4391 e defina `PORT=4391`. Faça a primeira inscrição em ambiente privado, antes de permitir acesso remoto. A primeira conta pode participar como jogador e administrar a mesa. Em **Ferramentas do mestre**, configure o limite de contas, os papéis, os kits, as regras de aprovação e os poderes. A remoção de acesso preserva os personagens e invalida as sessões.
 
+## Regras de entrada
+
+No painel de administração, configure o nível de entrada, o saldo base, as insígnias separadas por vírgulas e a chance percentual de Shiny. O bônus do kit é somado ao saldo base. Para impedir entrada sem kit, mantenha um kit disponível e marque **Exigir um kit liberado**. Os três modelos são editáveis. Conclua em **Salvar campanha**.
+
+O painel mostra os pedidos com os campos compartilhados. Use **Solicitar alterações** com um comentário para devolver ao mesmo autor. O jogador entra em **Revisar ficha**, ajusta os campos e envia a mesma ficha. Mudanças nos recursos previstos exigem nova revisão. A recusa preserva o motivo e permite outro rascunho. A aprovação calcula e entrega o parceiro, o progresso e os recursos uma única vez.
+
 ## Primeira sessão
 
-1. Cada participante cria um treinador. Quem for jogar com Yuri pode escolher Wimpod, enviar uma imagem inteira e usar a criação rápida. Para montar uma mochila, continue até Jornada e selecione um kit. Para conferir Wimpod em uma versão com aprendizado registrado, o mestre pode selecionar Sword e Shield antes do cadastro.
+1. Cada participante cria um treinador. Quem for jogar com Yuri pode escolher Wimpod, enviar uma imagem inteira e usar a criação rápida. Para montar uma mochila, continue até Jornada e selecione um kit. Para conferir Wimpod em uma versão com aprendizado registrado, o mestre pode selecionar Sword e Shield antes do cadastro. Ao receber o pedido, confira a fila em **Visão do mestre → Painel** e aprove. O jogador abre **Continuar jornada**.
 2. Em **Visão do mestre → Narrativa**, crie uma missão, guarde a explicação em planejamento secreto e revele uma pista aos destinatários. Confira a projeção em **Ver como jogador**. A seleção de destinatários é mantida ao trocar as abas do mestre.
 3. Em **Mundo**, ajuste o relógio e publique um local de Eylinni. Em **Encontros**, gere a prévia, guarde, selecione os presentes e envie a silhueta. Revele a identidade e confirme se deve contar como vista. Registre rodadas e a captura. Confira o destino e o consumo da Poké Bola.
 4. No **Painel**, selecione apenas quem ganhou os itens. Faça uma entrega de cinco Poké Bolas e outra de três Poções. Confira os avisos no sino. Para terminar, cada jogador pode registrar uma memória no companheiro e publicar um relato no mural ou guardá-lo no diário privado.
@@ -73,6 +89,8 @@ git -C ../work/images sparse-checkout set sprites/pokemon/other/official-artwork
 git -C ../work/images checkout d7b009d97244ac1454f6ef44ed808ad5b9f8edab
 ../work/venv/bin/python scripts/import.py ../work/poke ../work/images
 npm run audit:catalog
+node scripts/audit-partners.mjs --write
+npm run audit:partners
 ```
 
 ## Desenvolvimento e publicação
@@ -80,6 +98,7 @@ npm run audit:catalog
 - `npm run dev` inicia Vite no modo local. `npm run storybook` mostra componentes na porta 6006.
 - `npm run lint`, `npm run format:check` e `npm run typecheck` verificam estilo e código. A tipagem estrita cobre a parte TypeScript. O projeto Vue mantém também componentes e módulos JavaScript.
 - `npm test` executa testes Node, gera o site e executa Playwright em 360, 390, 768 e 1440 px. Se preciso, rode `npx playwright install chromium` ou defina `CHROMIUM_PATH`. Os testes de interface isolam as requisições externas. A verificação das artes reais ocorre no importador.
+- Para reproduzir as capturas com as artes verificadas, inicie `npm run preview -- --port 4201` após o build e execute `SPRITES=../work/images node scripts/captures.mjs` em outro terminal. A variável `PORTAL_URL` aceita um endereço de teste, incluindo o subdiretório do Pages. Use uma cópia local de teste.
 - Depois do build, `node scripts/check-private.mjs` usa o Chromium em `/usr/bin/chromium` ou em `CHROMIUM_PATH` e um servidor temporário em 127.0.0.1 na porta 4389 com SQLite em memória.
 - `npm run deploy` gera os arquivos estáticos e publica apenas `dist` na raiz da branch `gh-pages`. A branch de desenvolvimento é `portal-astral`. Não inclua bancos, backups, arquivos de ambiente ou dados de jogadores em `public`.
 

@@ -4,6 +4,7 @@ export function pack(data, privateCopy = true) {
   const copy = JSON.parse(JSON.stringify(data));
   if (!privateCopy) {
     delete copy.world;
+    delete copy.submissions;
     delete copy.config.masterNotes;
     for (const s of copy.sheets) {
       s.notes = "";
@@ -55,6 +56,19 @@ function validate(data) {
     if (s.partner && !s.team.some((m) => m.id === s.partner))
       throw Error("Parceiro ausente");
   }
+  if (
+    data.submissions !== undefined &&
+    (!Array.isArray(data.submissions) ||
+      data.submissions.some(
+        (a) =>
+          !a?.id ||
+          a.id !== a.draft?.id ||
+          !Array.isArray(a.history) ||
+          !a.entry?.bag ||
+          !Number.isInteger(a.rev),
+      ))
+  )
+    throw Error("Fila inválida");
   const w = data.world;
   if (w) {
     if (typeof w !== "object" || Array.isArray(w))
@@ -112,6 +126,7 @@ export function unpack(pkg) {
   return validate({
     ...backupSchema.parse({ ...value, version: 1 }),
     world: value.world,
+    submissions: value.submissions,
   });
 }
 let connection;

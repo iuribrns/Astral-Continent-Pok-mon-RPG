@@ -40,6 +40,30 @@ watchEffect(async (clear) => {
 });
 const f = computed(() => current(m.value)),
   curve = computed(() => db.value.experience[growth.value] || []);
+const fact = computed(() => {
+  const id = m.value.sid;
+  const next = species.value.filter((x) => x.prev === id);
+  if (db.value.dex[id].baby)
+    return "É um bebê e ocupa o início da família evolutiva.";
+  if (next.length > 1)
+    return (
+      "Tem " +
+      next.length +
+      " evoluções diretas possíveis, entre elas " +
+      next
+        .slice(0, 2)
+        .map((s) => s.name)
+        .join(" e ") +
+      "."
+    );
+  if (next.length)
+    return (
+      "Pode evoluir para " +
+      next[0].name +
+      ". Consulte as condições na árvore de evolução."
+    );
+  return "Não possui evolução posterior documentada.";
+});
 const defenses = computed(() =>
   types
     .slice(1, 19)
@@ -68,6 +92,7 @@ const defenses = computed(() =>
         >Fonte</a
       >
     </p>
+    <p v-if="!mon"><b>Curiosidade</b> · {{ fact }}</p>
     <div class="fields">
       <div>
         XP · {{ m.xp || 0 }} / {{ curve[m.level + 1] ?? "máximo"
@@ -107,7 +132,22 @@ const defenses = computed(() =>
     <details>
       <summary>Defesas, habilidades e evolução</summary>
       <p>{{ defenses }}</p>
-      <p>{{ f.abilities.map(([i]) => db.abilities[i]?.name).join(" · ") }}</p>
+      <p v-for="[i, hidden] in f.abilities" :key="i">
+        <b>{{ db.abilities[i]?.name }} {{ hidden ? "(oculta)" : "" }}</b> ·
+        {{ db.abilities[i]?.summary || "Efeito indisponível" }}
+      </p>
+      <b>Árvore de evolução</b>
+      <p
+        v-for="x in species.filter(
+          (x) => x.chain === db.dex[m.sid].chain && x.prev,
+        )"
+        :key="x.id"
+      >
+        {{ db.dex[x.prev].name }} → {{ x.name }}
+      </p>
+      <p v-if="!species.some((x) => x.prev === m.sid)">
+        Sem evolução posterior.
+      </p>
       <div v-for="e in species.filter((a) => a.prev === m.sid)" :key="e.id">
         <b>{{ e.name }}</b>
         <p v-for="(r, i) in e.evo" :key="i">

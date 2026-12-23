@@ -47,3 +47,21 @@ test("Notas e memórias privadas ficam com o autor após uma troca", async () =>
   assert.equal(a.personal[0].memories[0].title, "privada");
   assert.equal(a.personal[0].notes, "nota privada");
 });
+test("Pedidos e versões enviadas ficam apenas na cópia local privada", () => {
+  const id = blank().id;
+  const data = {
+    sheets: [],
+    config: config(),
+    submissions: [
+      {
+        id,
+        rev: 1,
+        draft: { id, notes: "PESSOAL" },
+        history: [],
+        entry: { bag: {} },
+      },
+    ],
+  };
+  assert(!JSON.stringify(pack(data, false)).includes("PESSOAL"));
+  assert.equal(unpack(pack(data)).submissions[0].draft.notes, "PESSOAL");
+});

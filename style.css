@@ -1355,3 +1355,16 @@ header a[href="#campanha/mural"],
     grid-template-columns: 1fr auto;
   }
 }
+a.mobileHome {
+  display: none;
+}
+@media (max-width: 900px) {
+  a.mobileHome {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+  }
+  header .mini {
+    display: none;
+  }
+}

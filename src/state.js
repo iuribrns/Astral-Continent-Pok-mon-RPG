@@ -86,6 +86,7 @@ export const db = shallowRef(),
   busy = ref(false);
 export const app = reactive({
   sheets: [],
+  submissions: [],
   world: {},
   views: {},
   cards: [],
@@ -115,11 +116,27 @@ export const path = ref(""),
   param = computed(() => path.value.split("/")[1]),
   sub = computed(() => path.value.split("/")[2]);
 export const refreshed = ref(0);
+export const publicMode = ref(true);
 const positions = {};
 history.scrollRestoration = "manual";
 function change() {
   positions[path.value] = window.scrollY;
-  path.value = location.hash.slice(1) || "ficha";
+  const next = location.hash.slice(1) || "inicio";
+  if (
+    !["pokedex", "especie", "item", "move", "ability", "lore"].includes(
+      next.split("/")[0],
+    )
+  )
+    publicMode.value = [
+      "inicio",
+      "parceiros",
+      "continente",
+      "guia",
+      "jornadas",
+      "entrar",
+      "convite",
+    ].includes(next.split("/")[0]);
+  path.value = next;
   nextTick(() => window.scrollTo(0, positions[path.value] || 0));
 }
 window.addEventListener("hashchange", change);
@@ -197,34 +214,9 @@ export function values(m) {
 }
 export const maxHP = (m) => Math.floor(values(m)[0] * (m.temp?.scale || 1));
 export const bound = (x, a, b) => Math.min(b, Math.max(a, Math.trunc(+x || 0)));
-export function makeMon(sid, fid, nick = "", level = 5, origin = "Inicial") {
-  const f = form(sid, fid);
-  const m = {
-    id: uid(),
-    sid: +sid,
-    fid: f.id,
-    nick,
-    level: bound(level, 1, 100),
-    origin,
-    condition: "Normal",
-    hp: 0,
-    iv: Array(6).fill(0),
-    ev: Array(6).fill(0),
-    manual: Array(6).fill(""),
-    mod: Array(6).fill(0),
-    nature: 1,
-    ability: f.abilities[0]?.[0] || 0,
-    friend: 0,
-    xp: 0,
-    ball: "Poké Ball",
-    capture: new Date().toISOString().slice(0, 10),
-    moves: [],
-    history: [],
-    tera: f.types[0],
-    dmax: 0,
-    box: "",
-    item: 0,
-  };
+import { baseMon } from "./companion";
+export function makeMon(sid, fid, ...rest) {
+  const m = baseMon(form(sid, fid), ...rest);
   m.hp = maxHP(m);
   return m;
 }
@@ -266,13 +258,41 @@ export async function api(action, args = {}) {
   return json;
 }
 const localKey = "astral:journal:v1";
-export const scope = () => (cloud.value ? "private:" + app.user?.id : "local");
+export const scope = () =>
+  cloud.value ? "private:" + (app.user?.id ?? "visitor") : "local";
 export function select(id, to = "ficha") {
   active.value = id;
   localStorage["astral:active:" + scope()] = id;
   go(to);
 }
+let serial = 0,
+  lastSync = 0;
+async function listen() {
+  while (app.user && sessionStorage.astralToken) {
+    try {
+      const r = await fetch("./api", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + sessionStorage.astralToken,
+        },
+        body: JSON.stringify({ action: "listen" }),
+      });
+      if (!r.ok) return;
+      const reader = r.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value?.length && !document.hidden && !busy.value) await sync();
+      }
+    } catch {
+      /* A consulta periódica continua ativa durante a reconexão. */
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+  }
+}
 export async function sync(initial = false, force = false) {
+  const sequence = ++serial;
   const data = await api("state");
   if (!initial && app.rev > data.rev) return;
   if (!force && !initial && (busy.value || status.value.startsWith("Falha")))
@@ -292,8 +312,17 @@ export async function sync(initial = false, force = false) {
     document.activeElement?.matches("input,textarea,select")
   )
     return;
+  if (sequence < lastSync) return;
+  lastSync = sequence;
   const prev = sheet.value,
     oldConfig = app.config;
+  if (!initial)
+    for (const a of data.submissions || [])
+      if (
+        a.owner === app.user.id &&
+        app.submissions.some((x) => x.id === a.id && x.rev < a.rev)
+      )
+        notify(a.draft.name + " · " + a.status);
   Object.assign(app, data);
   if (prev !== sheet.value || oldConfig !== app.config) refreshed.value++;
   if (initial) {
@@ -363,6 +392,7 @@ async function commit() {
         sheets: app.sheets,
         config: app.config,
         world: app.world,
+        submissions: app.submissions,
       });
       if (localSnapshot !== localStorage[localKey])
         throw Error("Outra aba alterou esta ficha.");
@@ -400,13 +430,14 @@ async function commit() {
 }
 export async function init() {
   try {
-    const result = await Promise.all([
-      load("catalog"),
-      fetch("./mode.json").then((r) => r.json()),
-    ]);
-    db.value = result[0];
-    cloud.value = result[1].private;
+    cloud.value = (await fetch("./mode.json").then((r) => r.json())).private;
     if (cloud.value) {
+      watch(
+        () => app.user?.id,
+        (id, old) => {
+          if (id && !old) listen();
+        },
+      );
       if (sessionStorage.astralToken)
         try {
           await sync(true);
@@ -430,6 +461,7 @@ export async function init() {
         configSchema.parse(old.config);
         app.sheets = old.sheets;
         app.config = old.config;
+        app.submissions = old.submissions || [];
         app.world = old.world || {};
       } else if (
         [
@@ -463,7 +495,33 @@ export async function init() {
       active.value = localStorage["astral:active:local"] || "";
     }
     if (!cloud.value) status.value = "Neste dispositivo";
-    ready.value = true;
+    watch(
+      page,
+      async (route) => {
+        const skip = [
+          "inicio",
+          "lore",
+          "continente",
+          "guia",
+          "convite",
+          "entrar",
+        ].includes(route);
+        if (db.value || skip) {
+          ready.value = true;
+          error.value = "";
+          return;
+        }
+        ready.value = false;
+        try {
+          db.value = await load("catalog");
+          ready.value = true;
+        } catch (e) {
+          if (page.value === route)
+            error.value = "Catálogo indisponível. " + e.message;
+        }
+      },
+      { immediate: true, flush: "sync" },
+    );
   } catch (e) {
     error.value = "Não foi possível abrir o caderno. " + e.message;
   }
@@ -533,19 +591,32 @@ export async function saveLocalWorld(snapshot, restore = false) {
     throw Error("Conflito local. Recarregue antes de continuar.");
   busy.value = true;
   try {
-    const next = await persist({ version: 2, config: app.config, ...snapshot });
+    const next = await persist({
+      version: 2,
+      config: app.config,
+      submissions: app.submissions,
+      ...snapshot,
+    });
     if (localStorage[localKey] !== localSnapshot)
       throw Error("Outra aba alterou esta ficha.");
     localStorage[localKey] = next;
     localSnapshot = next;
+    if (snapshot.submissions) app.submissions = snapshot.submissions;
     if (restore) {
       app.config = snapshot.config;
       app.sheets = snapshot.sheets;
       refreshed.value++;
     } else
       snapshot.sheets.forEach((s, i) => {
-        if (JSON.stringify(s) !== JSON.stringify(app.sheets[i]))
-          Object.assign(app.sheets[i], s);
+        const current = app.sheets[i];
+        if (!current) {
+          app.sheets.push(s);
+          return;
+        }
+        if (JSON.stringify(current) === JSON.stringify(s)) return;
+        for (const key of Object.keys(current))
+          if (!Object.hasOwn(s, key)) delete current[key];
+        Object.assign(current, s);
       });
     app.world = snapshot.world;
     status.value = "Neste dispositivo";

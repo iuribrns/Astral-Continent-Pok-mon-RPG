@@ -1,4 +1,14 @@
 <script setup>
+import PartnerPicker from "./PartnerPicker.vue";
+import { request } from "./requests";
+async function firstChoice(draft) {
+  try {
+    await request({ action: "first", draft, id: s.id, rev: s.rev });
+    go("equipe");
+  } catch (e) {
+    fail(e);
+  }
+}
 import Preview from "./Preview.vue";
 import Bond from "./Bond.vue";
 import Learn from "./Learn.vue";
@@ -266,7 +276,13 @@ function statChange() {
 }
 </script>
 <template>
-  <template v-if="page === 'adicionar'">
+  <PartnerPicker
+    v-if="page === 'adicionar' && s.deferred"
+    :level="s.deferred.level"
+    @pick="firstChoice"
+    @close="go('equipe')"
+  />
+  <template v-else-if="page === 'adicionar'">
     <button class="back" @click="back('equipe')"><ArrowLeft />Voltar</button>
     <h1>Adicionar Pokémon</h1>
     <form class="card stack" @submit.prevent="add">

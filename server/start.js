@@ -18,6 +18,20 @@ const types = {
   ".md": "text/plain; charset=utf-8",
 };
 const attempts = new Map();
+// Somente um sinal. Os dados continuam passando pela projeção de cada conta.
+const listeners = new Map();
+function refreshOthers(auth) {
+  for (const [res, key] of listeners) {
+    if (key === auth) continue;
+    try {
+      api(key, { action: "checkSession" });
+      res.write("atualizar\n");
+    } catch {
+      res.end();
+      listeners.delete(res);
+    }
+  }
+}
 createServer(async (req, res) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "no-referrer");
@@ -47,11 +61,42 @@ createServer(async (req, res) => {
         attempts.set(ip, [...recent, Date.now()]);
       }
       const auth = req.headers.authorization?.slice(7) || "";
-      if (["world", "import", "save"].includes(q.action)) {
+      if (
+        ["world", "import", "save", "submit", "first", "decide"].includes(
+          q.action,
+        )
+      ) {
         api(auth, { action: "checkSession" });
         await validateUploads(q);
       }
+      if (q.action === "listen") {
+        api(auth, { action: "checkSession" });
+        res.setHeader("Content-Type", "text/plain");
+        res.setHeader("X-Accel-Buffering", "no");
+        res.write("aberto\n");
+        listeners.set(res, auth);
+        const timer = setTimeout(() => res.end(), 55000);
+        res.on("close", () => {
+          clearTimeout(timer);
+          listeners.delete(res);
+        });
+        return;
+      }
       res.end(JSON.stringify(api(auth, q)));
+      if (
+        [
+          "world",
+          "submit",
+          "decide",
+          "first",
+          "review",
+          "accept",
+          "reward",
+          "access",
+        ].includes(q.action) ||
+        q.config
+      )
+        refreshOthers(auth);
     } catch (e) {
       res.statusCode = 403;
       res.end(

@@ -1,4 +1,19 @@
 <script setup>
+function stages(list) {
+  return list
+    .map((n, i) =>
+      n
+        ? ["Atq", "Def", "At. esp.", "Def. esp.", "Vel", "Precisão", "Evasão"][
+            i
+          ] +
+          " " +
+          (n > 0 ? "+" : "") +
+          n
+        : "",
+    )
+    .filter(Boolean)
+    .join(" · ");
+}
 import { ref, computed } from "vue";
 import { app, sheet, db, form, notify } from "./state";
 import { act, working } from "./session";
@@ -74,7 +89,12 @@ async function publish() {
         ><Art :f="form(e.sid, e.fid)" :shiny="e.shiny" />
         <h2>{{ db.dex[e.sid].name }} · Rodada {{ e.turn }}</h2>
         <p>{{ e.hp }} HP · {{ e.condition }}</p>
-        <p v-if="e.active">
+        <p v-for="(u, i) in e.fighters" :key="i">
+          {{ u.name }} · {{ u.partner }} · {{ u.hp }} HP · {{ u.condition }}
+          {{ u.power }} {{ stages(u.stages) }}
+        </p>
+        <p v-if="e.stages">{{ stages(e.stages) }}</p>
+        <p v-if="e.active && !e.fighters">
           {{ e.active.name }} · {{ e.active.partner }} · {{ e.active.hp }} HP ·
           {{ e.active.condition }}
         </p>

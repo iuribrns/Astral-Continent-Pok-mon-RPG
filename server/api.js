@@ -1,3 +1,13 @@
+import {
+  transition,
+  publicReview,
+  grant,
+  first,
+  approved,
+  validateChoice,
+  terms,
+  kits,
+} from "../src/admission.js";
 import { pack } from "../src/archive.js";
 import { mediaStore } from "./media.js";
 import { card, command, project } from "../src/world.js";
@@ -71,6 +81,21 @@ export function backend(file, bootstrap) {
       ]),
     );
     return s;
+  }
+  function giveFirst(s, d) {
+    validateChoice(d, catalog);
+    const f = catalog.dex[d.sid]?.forms.find((x) => x.id === d.initialForm);
+    deny(f);
+    const data = (kind, id, n) =>
+      JSON.parse(
+        readFileSync(
+          new URL(
+            "../public/data/" + kind + Math.floor(id / n) + ".json",
+            import.meta.url,
+          ),
+        ),
+      )[id];
+    first(s, d, catalog, data("species", d.sid, 25), data("learn", f.pid, 12));
   }
   function save(user, s) {
     const { id, rev = 0, team, bag, dex, ...rest } = sheetSchema.parse(s);
@@ -351,6 +376,16 @@ export function backend(file, bootstrap) {
         rule(decode(c.body), user.id, "Ver fichas compartilhadas") === "Livre";
       return {
         user,
+        submissions: many(
+          "SELECT * FROM admissions WHERE owner=? OR ?=1 ORDER BY rowid DESC",
+          user.id,
+          user.gm,
+        ).map((row) => {
+          const a = decode(row.body);
+          if (row.owner !== user.id) return publicReview(a);
+          delete a.roll;
+          return a;
+        }),
         world: user.gm ? w : {},
         cards: user.gm ? all.map((row) => card(get(row.id))) : [],
         views: Object.fromEntries(
@@ -412,7 +447,35 @@ export function backend(file, bootstrap) {
       };
     }
     let queued = false;
-    if (action === "world") {
+    if (action === "submit" || action === "decide") {
+      const old = one("SELECT * FROM admissions WHERE id=?", q.id);
+      deny(!one("SELECT id FROM sheets WHERE id=?", q.id), "Ficha já aprovada");
+      const a = transition(
+        old && decode(old.body),
+        q,
+        user,
+        settings(),
+        catalog,
+      );
+      if (a.status === approved) {
+        deny(!one("SELECT account FROM restrictions WHERE account=?", a.owner));
+        const s = grant(a);
+        if (a.draft.sid) giveFirst(s, a.draft);
+        save({ id: a.owner, gm: true }, s);
+      }
+      run(
+        "INSERT INTO admissions VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body",
+        a.id,
+        a.owner,
+        encode(a),
+      );
+    } else if (action === "first") {
+      deny(one("SELECT owner FROM sheets WHERE id=?", q.id)?.owner === user.id);
+      const s = get(q.id);
+      deny(s.rev === q.rev);
+      giveFirst(s, q.draft);
+      save(user, s);
+    } else if (action === "world") {
       const rows = many("SELECT id,owner FROM sheets"),
         all = rows.map((r) => get(r.id)),
         before = all.map((s) => JSON.stringify(s));
@@ -492,6 +555,21 @@ export function backend(file, bootstrap) {
       deny(new Set(sheets.map((s) => s.id)).size === sheets.length);
       for (const s of sheets) {
         sheetSchema.parse(s);
+        if (!importing) {
+          const saved = get(s.id);
+          deny(
+            JSON.stringify(saved.deferred) === JSON.stringify(s.deferred) &&
+              (!saved.deferred || !s.team.length),
+            "Use a seleção do primeiro parceiro",
+          );
+          deny(
+            saved.badges === s.badges,
+            "Insígnias são concedidas pelo mestre",
+          );
+        } else {
+          deny(!one("SELECT id FROM admissions WHERE id=?", s.id));
+          if (!user.gm) needed.add("Revisar ficha importada");
+        }
         if (importing)
           deny(
             !one("SELECT id FROM sheets WHERE id=?", s.id),
@@ -522,6 +600,15 @@ export function backend(file, bootstrap) {
         }
       if (q.config) {
         deny(user.gm);
+        const list = kits(q.config);
+        terms(q.config, q.config.requireKit ? list[0]?.name : undefined);
+        deny(new Set(list.map((k) => k.name)).size === list.length);
+        for (const k of list) {
+          deny(
+            k.name.trim() && Object.keys(k.bag).every((i) => catalog.items[i]),
+          );
+          terms(q.config, k.name);
+        }
         deny(
           run(
             "UPDATE campaign SET rev=rev+1,body=? WHERE rev=?",

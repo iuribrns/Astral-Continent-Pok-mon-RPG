@@ -40,7 +40,7 @@ test("uso, bloqueio e reversão das mecânicas e restauração", async ({
   receive(s, m, "Inicial");
   receive(s, z, "Presente");
   await p.route("https://raw.githubusercontent.com/**", (r) => r.abort());
-  await p.goto("/");
+  await p.goto("/#ficha");
   await p.evaluate(
     (data) => (localStorage["astral:journal:v1"] = JSON.stringify(data)),
     { sheets: [s], config: c },

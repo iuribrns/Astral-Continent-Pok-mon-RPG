@@ -1,3 +1,4 @@
+import { importSheet } from "./fixtures.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import sharp from "sharp";
@@ -33,7 +34,7 @@ test("Arquivo privado recuperável sem acesso por referência externa", async ()
   await assert.rejects(
     validateUploads({ photo: "data:image/webp;base64,AAAA" }),
   );
-  call(player, "save", { sheet });
+  importSheet(call, gm, player, sheet);
   assert.equal(call(player, "state").sheets[0].gallery[0].src, src);
   assert(!JSON.stringify(call(gm, "state")).includes(src));
   assert.throws(() =>

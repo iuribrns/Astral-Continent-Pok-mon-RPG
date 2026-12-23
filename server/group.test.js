@@ -1,3 +1,4 @@
+import { importSheet } from "./fixtures.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { backend } from "./api.js";
@@ -24,8 +25,8 @@ export function group() {
       bag: { 4: 5 },
     },
     t = { ...blank(), name: "Lia" };
-  call(a, "import", { sheets: [s] });
-  call(b, "save", { sheet: t });
+  importSheet(call, gm, a, s);
+  importSheet(call, gm, b, t);
   return { gm, a, b, call, s, t };
 }
 test("Importação idempotente, aprovação, bloqueio e mesa isolada", () => {
@@ -220,4 +221,83 @@ test("Cartão de equipe opcional e dados do mestre com destinatário", () => {
   });
   assert(JSON.stringify(state(a)).includes("Rolagem do mestre"));
   assert(!JSON.stringify(state(b)).includes("Rolagem do mestre"));
+});
+test("Lote de selvagens, NPC privado, estágios, PP e fechamento", () => {
+  const { call, gm, s, a, b } = group();
+  const run = (op, values) => call(gm, "world", { event: { op, ...values } });
+  const state = (t) => call(t, "state");
+  const wild = () => ({
+    id: uid(),
+    sid: 150,
+    fid: 150,
+    level: 20,
+    hp: 48,
+    nature: 1,
+    iv: Array(6).fill(0),
+    ev: Array(6).fill(0),
+    mod: Array(6).fill(0),
+    manual: Array(6).fill(""),
+    moves: [{ id: 33, pp: 4, max: 5 }],
+    condition: "Normal",
+    item: 0,
+    box: "",
+    history: [],
+  });
+  const list = [wild(), wild()];
+  run("batch", { list });
+  assert.equal(state(gm).world.encounters.length, 2);
+  assert.throws(() => run("batch", { list: [wild(), list[0]] }));
+  assert.equal(state(gm).world.encounters.length, 2);
+  const targets = [s.id];
+  for (const { id } of list) run("reveal", { id, targets, full: true });
+  run("capture", { id: list[0].id, person: s.id });
+  const id = list[1].id;
+  const npc = {
+    kind: "NPC",
+    title: "Líder oculto",
+    id: uid(),
+    secret: "SEGREDO",
+    team: [wild(), wild()],
+    hidden: true,
+  };
+  run("entry", { entry: npc });
+  const unit = {
+    mon: npc.team[0].id,
+    npc: true,
+    person: npc.id,
+    rev: 1,
+    hp: 20,
+    previous: 48,
+    condition: "Sono",
+    move: 33,
+    stages: [1, 0, 0, 0, 0, 0, 0],
+  };
+  const player = {
+    ...unit,
+    npc: false,
+    person: s.id,
+    mon: list[0].id,
+    rev: state(a).sheets[0].rev,
+  };
+  const turn = {
+    id,
+    turn: 1,
+    hp: 40,
+    condition: "Normal",
+    units: [unit, player],
+  };
+  assert.throws(() => run("turn", { ...turn, units: [player, player] }));
+  run("turn", turn);
+  assert.throws(() => run("turn", turn));
+  const data = state(a),
+    room = data.views[s.id].encounters[0];
+  assert.equal(room.fighters.length, 2);
+  assert.equal(room.fighters[0].stages[0], 1);
+  assert(!JSON.stringify(data).includes("Líder oculto"));
+  assert(!JSON.stringify(data).includes(npc.team[1].id));
+  assert(!JSON.stringify(state(b)).includes("SEGREDO"));
+  assert.equal(data.sheets[0].team[0].moves[0].pp, 3);
+  assert.equal(state(gm).world.entries[0].team[0].moves[0].pp, 4);
+  run("close", { id });
+  assert.equal(state(a).views[s.id].encounters.length, 0);
 });

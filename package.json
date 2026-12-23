@@ -17,7 +17,8 @@
     "typecheck": "vue-tsc --noEmit",
     "private": "node --env-file-if-exists=.env server/start.js",
     "unit": "node --test server/*.test.js",
-    "audit:catalog": "node scripts/audit.mjs"
+    "audit:catalog": "node scripts/audit.mjs",
+    "audit:partners": "node scripts/audit-partners.mjs"
   },
   "dependencies": {
     "@fontsource-variable/nunito": "^5.3.1",

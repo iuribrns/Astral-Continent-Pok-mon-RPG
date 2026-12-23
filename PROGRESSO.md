@@ -1,4 +1,23 @@
-# Astral Continent · verificação da versão publicada
+# Astral Continent · portal v3 local
+
+## v3 · Diagnóstico na base c3f04a1
+
+- Prontos na base verificada por npm test (36 cenários Chromium, além dos testes Node) • caderno por hash, fichas locais, migração, exportação e restauração com mídia, Pokédex Nacional, equipe e mochila, dois temas.
+- Parciais • Lore sem índice ilustrado, seleção sem classificação dos primeiros estágios, kits sem política de entrada, painel do mestre, campanha e sincronização com fila de operações gerais. Pendências anteriores de batalha e NPCs permanecem a conferir.
+- Ausentes • portal público, panorâmica, preferência sem ficha e revisão de admissões com concessão única.
+- Preservar astral:journal:v1, cópias v2, dados da PokéAPI, servidor SQLite e distribuição dist/ relativa. Trabalhar na branch local portal-astral-v3, sem publicação.
+
+## Resultado local da v3
+
+- Implementados o portal público, mapa interpretativo, Lore com marcador, guia, seleção, preferência, retomada, regras de entrada, fila e aprovação transacional. A versão publicada continua na revisão anterior.
+- Reimportação e auditoria concluídas. A lista de 1.025 espécies contém 413 elegíveis com 535 formas e 612 excluídas, sem pendências. Consulte [a classificação](public/data/partners.json).
+- Etapas de grupo e mestre verificadas com contas fictícias e SQLite em memória. Rodadas aceitam múltiplos participantes, equipes de NPCs, estágios, consumo de PP e registro de custos. Há geração em lote e um canal HTTP de notificação com atualização periódica de reserva.
+- Passaram 18 testes de Node e 48 execuções de interface em Chromium, além dos scripts de convite, concorrência, configuração e capturas. Lint, verificação de tipos, build e auditorias concluídos. Os testes usaram perfis descartáveis.
+- O [relatório da v3](docs/v3/README.md) documenta as capturas, medições, lacunas e próximos passos. Para continuar, priorize vários selvagens na mesma rodada em `src/Encounter.vue`, `src/world.js` e `src/arena.js`, com regressão de captura em `server/group.test.js`. O servidor remoto e a publicação seguem pendentes de configuração e autorização.
+
+---
+
+## Histórico da v2 publicada
 
 A revisão `c028ffc` atualiza a base `3efb6d2` de `portal-astral`. Os arquivos estáticos de `dist` foram publicados no GitHub Pages em `130e5b8` na branch `gh-pages`. A página pública foi aberta e conferida. A publicação não inclui contas, fichas reais ou banco de dados e não executou migrações de produção.
 
@@ -41,7 +60,7 @@ Foram aprovados 12 testes Node e 36 execuções em Chromium. O conjunto do naveg
 
 A auditoria contou 1.025 espécies, 1.579 formas, 938 golpes, 665.810 registros de aprendizado, 2.223 itens e 375 habilidades. Foram verificadas 1.025 artes padrão e 1.025 Shiny padrão. As fontes não forneceram arte própria verificada para 468 variantes nem aprendizado próprio para 34 variedades. O repositório guarda os dados. A exibição das imagens de referência depende de rede. O importador usou as revisões locais fixadas das fontes. O navegador automatizado isolou a rede externa nos testes repetíveis. A execução pelo subdiretório também carregou imagens reais. Nenhum teste exigiu credenciais de produção.
 
-## Limites e trabalho restante
+## Limites registrados na v2 antes desta revisão
 
 - A sala é manual. Há um selvagem por registro, ajustes de um parceiro por rodada, HP, PP, condição, ordem em texto e efeito temporário. Faltam grupos de selvagens em lote, combatentes de NPC vinculados diretamente à rodada, estágios estruturados por combatente, sincronização de todas as transformações na sala e resumo automático dos custos ao encerrar.
 - A atualização privada é periódica a cada cinco segundos. Uma edição focada pode adiar a atualização. Não há canal em tempo real nem fila durável para todas as operações do mestre sem rede. O editor e as gravações pendentes de ficha têm recuperação de rascunho. Uma conexão sempre ativa e várias sessões editando exatamente o mesmo campo não foram testadas sob carga.

@@ -115,6 +115,8 @@ export function pocket(i) {
 }
 const aliases = {
   17: "Poção",
+  18: "Antídoto",
+  132: "Fruta Oran",
   24: "Poção Máxima",
   25: "Hiperpoção",
   26: "Superpoção",

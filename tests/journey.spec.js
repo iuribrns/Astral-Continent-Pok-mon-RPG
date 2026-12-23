@@ -1,9 +1,10 @@
+import { approve, choose } from "./flow.js";
 import { test, expect } from "@playwright/test";
 test("Galeria, kit, prévia, edição, vínculo e memória persistentes", async ({
   page: p,
 }) => {
   await p.route("https://raw.githubusercontent.com/**", (r) => r.abort());
-  await p.goto("/");
+  await p.goto("/#criar");
   await p.getByPlaceholder("Ex. Yuri").fill("Lia");
   const click = async (name) =>
     p.getByRole("button", { name, exact: true }).click();
@@ -24,14 +25,11 @@ test("Galeria, kit, prévia, edição, vínculo e memória persistentes", async 
     /^Início./s,
   );
   await click("Continuar");
-  await p
-    .getByRole("button", { name: /Bulbasaur/ })
-    .first()
-    .click();
+  await choose(p, "Bulbasaur");
   await expect(p.locator(".forecast")).toContainText("PP");
   await click("Treinador");
   await click("Revisar");
-  await click("Criar e abrir ficha");
+  await approve(p);
   await p.locator(".mon").first().click();
   await click("Memórias");
   await p.getByLabel("Título da memória").fill("Encontro na ilha");
@@ -63,7 +61,7 @@ test("Colagem, importação HTTPS, arquivo inválido e restauração das imagens
   page: p,
 }) => {
   await p.route("https://raw.githubusercontent.com/**", (r) => r.abort());
-  await p.goto("/");
+  await p.goto("/#criar");
   await p.getByPlaceholder("Ex. Yuri").fill("Teste de mídias");
   await p.getByText(/Aparência e galeria/).click();
   const data = await p.screenshot({
@@ -111,7 +109,7 @@ test("Colagem, importação HTTPS, arquivo inválido e restauração das imagens
     });
   await expect(p.locator(".toast")).toContainText("Formato");
   await p.getByText(/Criação rápida/).click();
-  await p.getByRole("button", { name: "Criar e abrir ficha" }).click();
+  await approve(p);
   await p.getByText("Editar ficha").waitFor();
   const route = (x) => p.evaluate((v) => (location.hash = v), x);
   await route("campanha/backup");
@@ -138,11 +136,11 @@ test("Artes e personalidades de dois Wimpod são independentes", async ({
     p.evaluate(
       () => JSON.parse(localStorage["astral:journal:v1"]).sheets[0].team,
     );
-  await p.goto("/");
+  await p.goto("/#criar");
   await p.getByPlaceholder("Ex. Yuri").fill("Yuri");
-  await click("Escolher Wimpod");
+  await choose(p);
   await p.getByText(/Criação rápida/).click();
-  await click("Criar e abrir ficha");
+  await approve(p);
   await p.locator(".mon").first().waitFor();
   await p.evaluate(() => (location.hash = "adicionar/767"));
   await p.getByText("Confirmar para Yuri").click();

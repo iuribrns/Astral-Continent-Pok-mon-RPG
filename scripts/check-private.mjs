@@ -25,12 +25,29 @@ try {
     p.on("pageerror", (e) => errors.push(e.message));
     p.on("dialog", (d) => d.accept());
     await p.route("https://raw.githubusercontent.com/**", (r) => r.abort());
-    await p.goto("http://127.0.0.1:4389");
-    if (code) await p.getByText("Tenho um convite").click();
+    await p.goto("http://127.0.0.1:4389/");
+    await p.locator(".panorama").waitFor();
+    await p.getByText("Explorar parceiros").click();
+    await p.locator(".choose").first().waitFor();
+    const link = code && name === "Lia";
+    await p.evaluate(
+      (hash) => (location.hash = hash),
+      link ? "convite/" + code : "ficha",
+    );
+    if (code && !link) await p.getByText("Tenho um convite").click();
     await p.getByLabel("Usuário").fill(name);
     await p.getByLabel("Senha").fill("exemplo-de-conta");
-    if (code) await p.getByLabel("Convite", { exact: true }).fill(code);
+    if (link)
+      assert.equal(
+        await p.getByLabel("Convite", { exact: true }).inputValue(),
+        code,
+      );
+    else if (code) await p.getByLabel("Convite", { exact: true }).fill(code);
     await p.locator("form .primary").click();
+    if (link) {
+      await p.waitForURL("**/#jornadas");
+      await p.getByText("Criar ficha", { exact: true }).click();
+    }
     await p.waitForSelector("header");
     return p;
   }
@@ -44,8 +61,9 @@ try {
     await g.getByText("Gerar convite individual").click();
     const code = await g.locator("code").last().innerText();
     const p = await open(name, code);
+    await route(p, "criar/767");
     await p.getByPlaceholder("Ex. Yuri").fill(name);
-    await p.getByText("Escolher Wimpod").click();
+
     if (name === "Yuri") {
       await p.getByText(/Aparência e galeria/).click();
       const buffer = await p.screenshot({
@@ -61,10 +79,51 @@ try {
       "Continuar",
       "Continuar",
       "Revisar",
-      "Criar e abrir ficha",
+      "Enviar para aprovação",
     ])
       await p.getByRole("button", { name: t, exact: true }).click();
+    await p.waitForURL("**/#jornadas");
+    await route(g, "mestre/painel");
+    await g.reload();
+    if (name === "Lia") {
+      await g.getByText("Aprovar ficha").waitFor();
+      const statuses = await g.evaluate(async () => {
+        const send = async (action, args = {}) =>
+          fetch("./api", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: "Bearer " + sessionStorage.astralToken,
+            },
+            body: JSON.stringify({
+              action,
+              request: crypto.randomUUID(),
+              ...args,
+            }),
+          });
+        const a = (await (await send("state")).json()).submissions.find(
+          (a) => a.draft.name === "Lia",
+        );
+        return Promise.all(
+          [1, 2].map(
+            async () =>
+              (
+                await send("decide", {
+                  id: a.id,
+                  rev: a.rev,
+                  status: "Aprovada",
+                })
+              ).status,
+          ),
+        );
+      });
+      assert.deepEqual(statuses.sort(), [200, 403]);
+      await g.reload();
+    } else await g.getByText("Aprovar ficha").click();
+    await g.getByText("Aprovada", { exact: true }).first().waitFor();
+    await p.getByText("Continuar jornada").click();
     await p.waitForSelector(".mon");
+    await route(g, "campanha/mestre");
     await g.reload();
     await g.waitForSelector("header");
     return p;
@@ -87,7 +146,7 @@ try {
   const a2 = await open("Yuri");
   await a2.locator(".profile .portrait img").waitFor();
   await route(a2, "mestre/painel");
-  await a2.getByText(/Página não encontrada/).waitFor();
+  await a2.getByText(/Acesso restrito/).waitFor();
   async function request(page, event) {
     const result = await page.evaluate(async (event) => {
       const response = await fetch("./api", {
@@ -163,7 +222,9 @@ try {
     [50, 100],
   );
   assert(after.every((s) => s.balance === 100 - 50 * (s.bag[17] || 0)));
-  console.log("OK · concorrência HTTP para entrega, captura e última unidade");
+  console.log(
+    "OK · concorrência HTTP para aprovação, entrega, captura e última unidade",
+  );
   assert.deepEqual(errors, []);
   console.log(
     "OK · 3 contas, nova sessão, upload privado, entrega individual, rota de mestre negada",

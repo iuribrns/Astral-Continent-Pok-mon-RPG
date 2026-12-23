@@ -12,7 +12,19 @@ const sid = ref(767),
   level = ref(5),
   high = ref(5),
   chance = ref(0),
-  preview = ref(),
+  count = ref(1),
+  batch = ref([]),
+  index = ref(0),
+  preview = computed(() => batch.value[index.value]),
+  stageNames = [
+    "Ataque",
+    "Defesa",
+    "At. esp.",
+    "Def. esp.",
+    "Velocidade",
+    "Precisão",
+    "Evasão",
+  ],
   clue = ref(""),
   person = ref(""),
   consume = ref(false),
@@ -39,67 +51,113 @@ const available = computed(() =>
   ),
 );
 const encounters = computed(() => app.world.encounters || []);
-async function generate() {
+async function generate(single = false) {
+  if (
+    !table.value &&
+    Object.values(filters.value).some(Boolean) &&
+    !available.value.length
+  )
+    return notify("Revise os filtros da tabela.");
   try {
-    let id = sid.value;
-    if (table.value) {
-      const pool = app.world.entries
-        .find((a) => a.id === table.value)
-        .pool?.filter((i) => db.value.dex[i]);
-      if (!pool?.length)
-        return notify(
-          "Inclua espécies na tabela ou escolha uma espécie manualmente.",
-        );
-      id = pool[Math.floor(Math.random() * pool.length)];
+    if (single) batch.value[index.value] = await roll();
+    else {
+      batch.value = await Promise.all(
+        Array.from({ length: count.value }, roll),
+      );
+      index.value = 0;
     }
-    const m = await prepare(
-      id,
-      table.value ? 0 : fid.value,
-      "",
-      level.value +
-        Math.floor(
-          Math.random() * (Math.max(level.value, high.value) - level.value + 1),
-        ),
-      "Encontro",
-    );
-    m.iv = m.iv.map(() => Math.floor(Math.random() * 32));
-    m.nature = 1 + Math.floor(Math.random() * 25);
-    m.hp = maxHP(m);
-    m.shiny = Math.random() * 100 < chance.value;
-    m.behavior = "Curioso";
-    preview.value = m;
   } catch (e) {
     fail(e);
   }
 }
+async function roll() {
+  let id = sid.value;
+  if (table.value) {
+    const pool = app.world.entries
+      .find((a) => a.id === table.value)
+      .pool?.filter((i) => db.value.dex[i]);
+    if (!pool?.length)
+      throw Error(
+        "Inclua espécies na tabela ou escolha uma espécie manualmente.",
+      );
+    id = pool[Math.floor(Math.random() * pool.length)];
+  }
+  const m = await prepare(
+    id,
+    table.value ? 0 : fid.value,
+    "",
+    level.value +
+      Math.floor(
+        Math.random() * (Math.max(level.value, high.value) - level.value + 1),
+      ),
+    "Encontro",
+  );
+  m.iv = m.iv.map(() => Math.floor(Math.random() * 32));
+  m.nature = 1 + Math.floor(Math.random() * 25);
+  m.hp = maxHP(m);
+  m.shiny = Math.random() * 100 < chance.value;
+  m.behavior = "Curioso";
+  return m;
+}
 async function store() {
-  const mon = clone(preview.value);
-  mon.hp = maxHP(mon);
-  if (await act("prepare", { id: mon.id, mon, clue: clue.value }))
-    preview.value = null;
+  const list = clone(batch.value);
+  for (const m of list) m.hp = maxHP(m);
+  if (await act("batch", { list, clue: clue.value })) batch.value = [];
 }
 function participants(e) {
-  return cards.value
+  const users = cards.value
     .filter((s) => e.targets.includes(s.id))
     .flatMap((s) => s.team.filter((m) => !m.box).map((m) => ({ s, m })));
+  const npcs = (app.world.entries || [])
+    .filter((x) => x.kind === "NPC" && !x.archived)
+    .flatMap((s) =>
+      (s.team || []).map((m) => ({
+        s,
+        m: e.guests?.find((g) => g.id === m.id) || m,
+        npc: true,
+      })),
+    );
+  return [...users, ...npcs];
 }
-function choose(e, id) {
-  const found = participants(e).find((a) => a.m.id === id);
-  const t = turns.value[e.id];
-  if (!found) {
-    delete t.ally;
-    return;
-  }
-  const { s, m } = found;
-  t.ally = {
+function fighter({ s, m, npc }, stages) {
+  return {
     person: s.id,
+    mon: m.id,
+    npc: !!npc,
     rev: s.rev,
-    mon: id,
     previous: m.hp,
     hp: m.hp,
     condition: m.condition,
     move: 0,
+    stages: stages ? [...stages] : Array(7).fill(0),
   };
+}
+function start(e) {
+  const all = participants(e);
+  turns.value[e.id] = {
+    id: e.id,
+    turn: e.turn,
+    hp: e.mon.hp,
+    condition: e.mon.condition,
+    move: 0,
+    text: "",
+    stages: [...(e.stages || Array(7).fill(0))],
+    arena: {
+      weather: app.world.clock?.weather,
+      ...e.arena,
+      remaining: Math.max(0, (e.arena?.remaining || 0) - 1),
+    },
+    units: (e.lineup || []).flatMap((a) => {
+      const v = all.find((v) => v.m.id === a.mon);
+      return v ? [fighter(v, a.stages)] : [];
+    }),
+  };
+}
+function choose(e, el) {
+  const v = participants(e).find((a) => a.m.id === el.value);
+  const list = turns.value[e.id].units;
+  if (v && !list.some((a) => a.mon === el.value)) list.push(fighter(v));
+  el.value = "";
 }
 function capture(e) {
   if (
@@ -124,7 +182,7 @@ function reveal(e, full) {
 }
 </script>
 <template>
-  <form class="card stack" @submit.prevent="generate">
+  <form class="card stack" @submit.prevent="generate()">
     <h2>Preparar encontro</h2>
     <details v-if="tables.length">
       <summary>Filtrar tabelas de Astral</summary>
@@ -189,12 +247,29 @@ function reveal(e, full) {
           max="100"
           step="any"
           v-model="chance" /></label
+      ><label
+        >Quantidade de selvagens<input
+          type="number"
+          required
+          min="1"
+          max="12"
+          v-model="count" /></label
       ><label>Pista visível<input v-model="clue" /></label>
     </div>
     <button>Gerar prévia secreta</button>
   </form>
   <div v-if="preview" class="card stack">
     <small class="eyebrow">Apenas o mestre</small>
+    <div class="row">
+      <button
+        v-for="(m, i) in batch"
+        :key="m.id"
+        @click="index = i"
+        :aria-pressed="index === i"
+      >
+        {{ i + 1 }} · {{ db.dex[m.sid].name }}</button
+      ><button @click="generate(true)">Sortear novamente este exemplar</button>
+    </div>
     <h2>{{ form(preview.sid, preview.fid).name }} · Nv. {{ preview.level }}</h2>
     <Art :f="form(preview.sid, preview.fid)" :shiny="preview.shiny" /><Preview
       :mon="preview"
@@ -279,26 +354,12 @@ function reveal(e, full) {
     <div class="row">
       <button @click="reveal(e, false)">Enviar silhueta</button
       ><button @click="reveal(e, true)">Revelar identidade</button
-      ><button
-        @click="
-          turns[e.id] = {
-            id: e.id,
-            turn: e.turn,
-            hp: e.mon.hp,
-            condition: e.mon.condition,
-            move: 0,
-            arena: {
-              weather: app.world.clock?.weather,
-              ...e.arena,
-              remaining: Math.max(0, (e.arena?.remaining || 0) - 1),
-            },
-            text: '',
-          }
-        "
-      >
-        Conduzir rodada
-      </button>
+      ><button @click="start(e)">Conduzir rodada</button>
     </div>
+    <details v-if="e.costs?.length">
+      <summary>Consumo e alterações</summary>
+      <p v-for="(l, i) in e.costs" :key="i">{{ l }}</p>
+    </details>
     <form
       v-if="turns[e.id]"
       class="stack"
@@ -326,47 +387,98 @@ function reveal(e, full) {
       </div>
       <details>
         <summary>Participante ativo e campo</summary>
+        <details>
+          <summary>Estágios do selvagem</summary>
+          <div class="fields">
+            <label v-for="(k, i) in stageNames" :key="k"
+              >{{ k
+              }}<input
+                type="number"
+                min="-6"
+                max="6"
+                v-model="turns[e.id].stages[i]"
+                required
+            /></label>
+          </div>
+        </details>
         <label
-          >Companheiro<select
-            :value="turns[e.id].ally?.mon || ''"
-            @change="choose(e, $event.target.value)"
-          >
-            <option value="">Sem ajustes de ficha</option>
+          >Adicionar combatente<select @change="choose(e, $event.target)">
+            <option value="">Treinadores e NPCs</option>
             <option
-              v-for="{ s, m } in participants(e)"
+              v-for="{ s, m, npc } in participants(e)"
               :key="m.id"
               :value="m.id"
             >
-              {{ s.name }} · {{ m.nick || db.dex[m.sid].name }} · {{ m.hp }} HP
+              {{ npc ? "NPC · " + s.title : s.name }} ·
+              {{ m.nick || db.dex[m.sid].name }} · {{ m.hp }} HP
+              {{ m.temp?.name }}
             </option>
           </select></label
         >
-        <div v-if="turns[e.id].ally" class="fields">
-          <label
-            >HP do parceiro<input
-              type="number"
-              min="0"
-              v-model="turns[e.id].ally.hp"
-          /></label>
-          <label
-            >Condição do parceiro<select v-model="turns[e.id].ally.condition">
-              <option v-for="c in conditions" :key="c">{{ c }}</option>
-            </select></label
+        <div
+          v-for="(u, i) in turns[e.id].units"
+          :key="u.mon"
+          class="card stack"
+        >
+          <template
+            v-for="{ s, m, npc } in participants(e).filter(
+              (a) => a.m.id === u.mon,
+            )"
+            :key="m.id"
           >
-          <label
-            >Consumir 1 PP<select v-model="turns[e.id].ally.move">
-              <option :value="0">Sem desconto</option>
-              <option
-                v-for="a in participants(e).find(
-                  (a) => a.m.id === turns[e.id].ally.mon,
-                )?.m.moves"
-                :key="a.id"
-                :value="a.id"
+            <div class="heading">
+              <b
+                >{{ npc ? s.title : s.name }} ·
+                {{ m.nick || db.dex[m.sid].name }} ·
+                {{ m.temp?.name || "Forma atual" }}</b
+              ><button type="button" @click="turns[e.id].units.splice(i, 1)">
+                Retirar da rodada
+              </button>
+            </div>
+            <div class="fields">
+              <label
+                >HP do parceiro<input
+                  type="number"
+                  min="0"
+                  required
+                  v-model="u.hp" /></label
+              ><label
+                >Condição do parceiro<select v-model="u.condition">
+                  <option v-for="c in conditions" :key="c">{{ c }}</option>
+                </select></label
               >
-                {{ db.moves[a.id].name }} · {{ a.pp }} PP
-              </option>
-            </select></label
-          >
+              <label
+                >Consumir 1 PP<select v-model="u.move">
+                  <option :value="0">Sem desconto</option>
+                  <option
+                    v-for="a in m.moves"
+                    :key="a.id"
+                    :value="a.id"
+                    :disabled="!a.pp"
+                  >
+                    {{ db.moves[a.id].name }} · {{ a.pp }} PP
+                  </option>
+                </select></label
+              >
+            </div>
+            <details>
+              <summary>Estágios</summary>
+              <div class="fields">
+                <label v-for="(k, j) in stageNames" :key="k"
+                  >{{ k
+                  }}<input
+                    type="number"
+                    min="-6"
+                    max="6"
+                    required
+                    v-model="u.stages[j]"
+                /></label>
+              </div>
+            </details>
+          </template>
+          <p v-if="!participants(e).some((a) => a.m.id === u.mon)">
+            Participante indisponível. Reabra a rodada.
+          </p>
         </div>
         <div class="fields">
           <label>Ordem de ação<input v-model="turns[e.id].arena.order" /></label
@@ -431,7 +543,7 @@ function reveal(e, full) {
     <p v-for="e in encounters.filter((e) => e.closed)" :key="e.id">
       {{ e.day }} · {{ e.session }} · {{ db.dex[e.mon.sid].name }} ·
       {{ cards.find((s) => s.id === e.winner)?.name || "Encerrado" }} ·
-      {{ e.log.join(" / ") }}
+      {{ e.log.join(" / ") }} · {{ e.costs?.join(" / ") }}
     </p>
   </details>
 </template>

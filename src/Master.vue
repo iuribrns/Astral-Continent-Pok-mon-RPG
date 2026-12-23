@@ -1,4 +1,5 @@
 <script setup>
+import ReviewQueue from "./ReviewQueue.vue";
 import { ref, computed } from "vue";
 import {
   app,
@@ -151,6 +152,7 @@ async function undo(original) {
       </p>
     </details>
     <template v-if="section === 'painel'">
+      <ReviewQueue master />
       <div class="fields">
         <details class="card" v-for="s in cards" :key="s.id">
           <summary>

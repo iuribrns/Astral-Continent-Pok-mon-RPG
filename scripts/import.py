@@ -258,6 +258,7 @@ for i, s in species.items():
         gen=s["generation_id"],
         chain=s["evolution_chain_id"],
         prev=s["evolves_from_species_id"],
+        baby=s["is_baby"],
         legend=s["is_legendary"],
         myth=s["is_mythical"],
         forms=forms[i],

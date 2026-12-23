@@ -21,3 +21,9 @@ CREATE TABLE IF NOT EXISTS requests(id TEXT PRIMARY KEY,owner TEXT NOT NULL,summ
 CREATE TABLE IF NOT EXISTS stage(id INTEGER PRIMARY KEY CHECK(id=1),body TEXT NOT NULL);
 INSERT OR IGNORE INTO stage VALUES(1,'{}');
 CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY,body TEXT NOT NULL);
+
+-- v3. Aplicada também ao abrir bases anteriores, sem alterar fichas.
+CREATE TABLE IF NOT EXISTS admissions (
+ id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES accounts(id), body TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS admissions_owner ON admissions(owner);

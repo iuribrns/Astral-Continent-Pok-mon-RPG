@@ -1,4 +1,5 @@
 <script setup>
+import { defineAsyncComponent } from "vue";
 import {
   Bell,
   Map,
@@ -8,8 +9,19 @@ import {
   LayoutDashboard,
 } from "@lucide/vue";
 import { view } from "./session";
-import { gm } from "./state";
-import Master from "./Master.vue";
+import { gm, publicMode, param } from "./state";
+import Portal from "./Portal.vue";
+import { revision, mine } from "./requests";
+import { correct } from "./admission";
+const loginNeeded = computed(
+  () =>
+    cloud.value &&
+    !app.user &&
+    (!publicMode.value ||
+      ["entrar", "convite", "jornadas"].includes(page.value)),
+);
+
+const Master = defineAsyncComponent(() => import("./Master.vue"));
 const master = computed(() => page.value === "mestre" && gm.value);
 const masterNav = [
   ["mestre/painel", "Painel", LayoutDashboard],
@@ -61,11 +73,11 @@ import {
   fail,
   download,
 } from "./state";
-import Trainer from "./Trainer.vue";
-import Dex from "./Dex.vue";
-import Team from "./Team.vue";
-import Bag from "./Bag.vue";
-import Campaign from "./Campaign.vue";
+const Trainer = defineAsyncComponent(() => import("./Trainer.vue"));
+const Dex = defineAsyncComponent(() => import("./Dex.vue"));
+const Team = defineAsyncComponent(() => import("./Team.vue"));
+const Bag = defineAsyncComponent(() => import("./Bag.vue"));
+const Campaign = defineAsyncComponent(() => import("./Campaign.vue"));
 import Lore from "./Lore.vue";
 const nav = [
   ["ficha", "Ficha", Contact],
@@ -79,6 +91,7 @@ const tab = computed(
   () =>
     ({
       criar: "ficha",
+      revisar: "ficha",
       editar: "ficha",
       pc: "equipe",
       adicionar: "equipe",
@@ -94,6 +107,14 @@ const dark = ref(localStorage.astralTheme === "dark"),
   name = ref(""),
   password = ref(""),
   code = ref("");
+watch(
+  path,
+  () => {
+    register.value = page.value === "convite";
+    code.value = register.value ? param.value || "" : "";
+  },
+  { immediate: true },
+);
 function toggle() {
   dark.value = !dark.value;
   localStorage.astralTheme = dark.value ? "dark" : "light";
@@ -109,10 +130,19 @@ async function login() {
       password: password.value,
       code: code.value,
     });
+    const guestPreference = localStorage["astral:preference:private:visitor"];
     sessionStorage.astralToken = result.token;
     password.value = "";
     code.value = "";
     await sync(true);
+    if (guestPreference) {
+      localStorage["astral:preference:private:" + app.user.id] =
+        guestPreference;
+      sessionStorage["astral:preference:private:" + app.user.id + ":new"] = "1";
+      localStorage.removeItem("astral:preference:private:visitor");
+    }
+    if (["convite", "entrar"].includes(page.value))
+      location.replace("#jornadas");
   } catch (e) {
     fail(e);
   } finally {
@@ -131,7 +161,8 @@ async function logout() {
 function switcher(e) {
   const id = e.target.value;
   e.target.value = sheet.value?.id || "";
-  if (id === "new") go("criar");
+  if (id === "journeys") go("jornadas");
+  else if (id === "new") go("criar");
   else select(id);
 }
 const reload = () => location.reload();
@@ -144,12 +175,14 @@ init();
   </div>
   <form
     class="card login stack"
-    v-else-if="cloud && !app.user"
+    v-else-if="loginNeeded"
     @submit.prevent="login"
   >
     <Orbit />
     <h1>{{ register ? "Participar da campanha" : "Entrar no Astral" }}</h1>
-    <label>Usuário<input required v-model.trim="name" /></label
+    <p>Entre para acessar esta área da mesa privada.</p>
+    <a href="#inicio">Voltar ao início</a
+    ><label>Usuário<input required v-model.trim="name" /></label
     ><label
       >Senha<input type="password" v-model="password" minlength="10" required
     /></label>
@@ -160,9 +193,15 @@ init();
       {{ register ? "Já tenho conta" : "Tenho um convite" }}
     </button>
   </form>
+  <Portal
+    v-else-if="publicMode"
+    :dark="dark"
+    @theme="toggle"
+    @logout="logout"
+  />
   <div class="shell" v-else>
     <aside class="rail">
-      <a class="brand" href="#ficha"
+      <a class="brand" href="#inicio"
         ><span><Orbit /></span>
         <div>Astral<small>CONTINENT</small></div></a
       >
@@ -196,7 +235,8 @@ init();
     <div class="workspace">
       <header>
         <div class="row">
-          <span class="mini" v-if="sheet?.photo"
+          <a href="#inicio" class="mobileHome" aria-label="Início"><Orbit /></a
+          ><span class="mini" v-if="sheet?.photo"
             ><img :src="sheet.photo" alt="" /></span
           ><span class="mini" v-else>{{
             sheet?.name.slice(0, 1).toUpperCase() || "+"
@@ -213,6 +253,7 @@ init();
               <option v-for="s in app.sheets" :key="s.id" :value="s.id">
                 {{ s.name }}
               </option>
+              <option value="journeys">Minhas jornadas</option>
               <option value="new">+ Criar ficha</option>
             </select>
           </div>
@@ -257,7 +298,8 @@ init();
             .filter(Boolean)
             .join(" · ")
         }}</span>
-        <a v-if="gm && !master" href="#mestre/painel">Visão do mestre</a
+        <a v-if="revision" href="#jornadas">Alterações solicitadas</a
+        ><a v-if="gm && !master" href="#mestre/painel">Visão do mestre</a
         ><a v-if="master" href="#ficha">Visão do jogador</a>
       </div>
       <div v-if="status.startsWith('Falha')" class="warning">
@@ -271,12 +313,31 @@ init();
         :inert="busy || (cloud && status.startsWith('Falha'))"
       >
         <Master v-if="master" />
-        <Trainer
+        <div
+          class="card stack"
           v-else-if="
-            tab === 'ficha' || (!sheet && ['equipe', 'mochila'].includes(page))
+            page === 'mestre' ||
+            (page === 'revisar' &&
+              !mine.some((a) => a.id === param && a.status === correct))
           "
-          :key="page"
-        />
+        >
+          <h1>Acesso restrito</h1>
+          <a href="#jornadas">Minhas jornadas</a>
+        </div>
+        <div
+          class="card stack"
+          v-else-if="
+            !sheet &&
+            ((['equipe', 'mochila', 'ficha'].includes(tab) &&
+              !['criar', 'revisar', 'item'].includes(page)) ||
+              (tab === 'campanha' && !['backup', 'mestre'].includes(param)))
+          "
+        >
+          <h1>Você precisa de uma ficha ativa</h1>
+          <a href="#criar">Criar ficha</a><a href="#jornadas">Minhas jornadas</a
+          ><a href="#inicio">Voltar ao início</a>
+        </div>
+        <Trainer v-else-if="tab === 'ficha'" :key="path" />
         <Dex v-else-if="tab === 'pokedex' || page === 'item'" :key="path" />
         <Team v-else-if="tab === 'equipe'" :key="path" />
         <Bag v-else-if="tab === 'mochila'" />

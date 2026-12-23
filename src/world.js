@@ -1,3 +1,4 @@
+import { round, endArena } from "./arena.js";
 import {
   item,
   record,
@@ -67,6 +68,7 @@ export function card(s) {
         xp,
         art,
         shiny,
+        temp,
         moves,
       }) => ({
         id,
@@ -81,6 +83,7 @@ export function card(s) {
         xp,
         art,
         shiny,
+        temp,
         moves,
       }),
     ),
@@ -159,6 +162,8 @@ export function project(w, id) {
               log: e.log,
               arena: e.arena,
               active: e.active,
+              fighters: e.fighters,
+              stages: e.stages,
               sid: e.mon.sid,
               fid: e.mon.fid,
               shiny: e.mon.shiny,
@@ -315,6 +320,19 @@ export function command(w, sheets, q, actor, db, session) {
           const v = visible(r, s.id);
           if (v) send(s, v.title || v.phase, v.text || v.kind, v.image);
         }
+    } else if (op === "batch") {
+      requireState(
+        Array.isArray(q.list) && q.list.length >= 1 && q.list.length <= 12,
+      );
+      for (const mon of q.list)
+        command(
+          w,
+          sheets,
+          { op: "prepare", id: mon.id, mon, clue: q.clue },
+          actor,
+          db,
+          session,
+        );
     } else if (op === "prepare") {
       monSchema.parse(q.mon);
       requireState(
@@ -338,6 +356,11 @@ export function command(w, sheets, q, actor, db, session) {
       recipients();
       requireState(e && !e.winner);
       e.targets = targets.map((s) => s.id);
+      if (e.lineup) {
+        e.lineup = [];
+        e.fighters = [];
+        delete e.active;
+      }
       e.full = !!q.full;
       for (const s of targets) {
         if (e.full && q.seen) record(s, e.mon.sid, 1, e.mon.fid);
@@ -349,42 +372,14 @@ export function command(w, sheets, q, actor, db, session) {
       }
     } else if (op === "turn") {
       requireState(e && !e.winner && e.turn === q.turn, "Rodada desatualizada");
-      if (q.ally) {
-        const a = q.ally,
-          s = find(a.person);
-        requireState(
-          e.targets.includes(s.id) && s.rev === a.rev,
-          "Participante alterado. Abra a rodada novamente.",
+      round(e, q, sheets, w, db, session);
+      if (q.move)
+        e.costs.unshift(
+          db.dex[e.mon.sid].name + " · " + db.moves[q.move].name + " −1 PP",
         );
-        const m = s.team.find((m) => m.id === a.mon && !m.box);
-        requireState(
-          m && m.hp === a.previous,
-          "Companheiro alterado. Confira a ficha.",
-        );
-        m.hp = number(a.hp);
-        m.condition = a.condition;
-        if (a.move) {
-          const move = m.moves.find((m) => m.id === a.move);
-          requireState(move?.pp, "Golpe sem PP");
-          move.pp--;
-        }
-        m.history.unshift(
-          date() +
-            " · " +
-            session +
-            " · rodada " +
-            e.turn +
-            " · " +
-            m.hp +
-            " HP",
-        );
-        e.active = {
-          name: s.name,
-          partner: m.nick || db.dex[m.sid].name,
-          hp: m.hp,
-          condition: m.condition,
-        };
-      }
+      e.costs.unshift(
+        db.dex[e.mon.sid].name + " · " + e.mon.hp + " → " + q.hp + " HP",
+      );
       if (q.arena) {
         const { order, weather, terrain, effect, remaining } = q.arena;
         e.arena = {
@@ -418,13 +413,16 @@ export function command(w, sheets, q, actor, db, session) {
           "Escolha uma Poké Bola",
         );
         item(s, q.ball, -1, "Captura");
+        (e.costs ??= []).unshift(
+          s.name + " · " + db.items[q.ball].name + " −1",
+        );
       }
       m.ball = db.items[q.ball]?.name || "Poké Ball";
       m.origin = "Encontro";
       m.capture = date();
       receive(s, m, "Encontro · " + session + " · rodada " + e.turn);
       e.winner = s.id;
-      e.closed = true;
+      endArena(e, sheets, db);
       send(
         s,
         "Captura confirmada",
@@ -432,7 +430,7 @@ export function command(w, sheets, q, actor, db, session) {
       );
     } else if (op === "close") {
       requireState(e);
-      e.closed = true;
+      endArena(e, sheets, db);
     } else if (op === "adjust") {
       const s = find(q.person),
         m = s.team.find((m) => m.id === q.mon);

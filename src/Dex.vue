@@ -17,7 +17,7 @@ import {
   sub,
   species,
   allForms,
-  sheet,
+  sheet as activeSheet,
   form,
   match,
   num,
@@ -31,7 +31,7 @@ import {
   cats,
   version,
   back,
-  permitted,
+  permitted as allowed,
   norm,
   seen,
   save,
@@ -48,6 +48,9 @@ import {
 } from "./dex";
 import { factor } from "./stats";
 import { record } from "./model";
+const props = defineProps({ guest: Boolean });
+const sheet = computed(() => (props.guest ? null : activeSheet.value));
+const permitted = (x) => props.guest || allowed(x);
 const listing = page.value === "pokedex",
   personal = computed(() => f.personal && !!sheet.value);
 const entries = computed(() => sheet.value?.dex || {});
@@ -269,7 +272,7 @@ function openForm(id) {
         <small class="eyebrow">Enciclopédia</small>
         <h1>Pokédex</h1>
       </div>
-      <div class="tabs">
+      <div v-if="!guest" class="tabs">
         <button :class="{ selected: !personal }" @click="f.personal = false">
           Nacional</button
         ><button
@@ -385,7 +388,11 @@ function openForm(id) {
         <b
           >{{ p }} ·
           {{
-            app.config.powers.includes(p) ? "Permitida" : "Desativada na mesa"
+            guest
+              ? "Consulta"
+              : app.config.powers.includes(p)
+                ? "Permitida"
+                : "Desativada na mesa"
           }}</b
         >
         <p>{{ info[i] }}</p>
@@ -475,6 +482,7 @@ function openForm(id) {
           <div class="row">
             <h1>{{ s.name }}</h1>
             <button
+              v-if="sheet"
               @click="favorite(s.id)"
               aria-label="Favorito"
               :aria-pressed="!!entries[s.id]?.favorite"
@@ -500,7 +508,7 @@ function openForm(id) {
           <small v-if="!(shiny ? chosen.shiny : chosen.art)"
             >Arte indisponível para esta forma</small
           >
-          <div class="row">
+          <div class="row" v-if="!guest">
             <a
               class="btn primary"
               :href="
@@ -567,7 +575,10 @@ function openForm(id) {
           <p v-if="s.z">{{ s.z.text }}</p>
           <a v-for="[v, m] in data.machines" :key="v" :href="'#move/' + m"
             >{{ pretty(db.groups[v]) }} · {{ db.moves[m]?.name }}</a
-          ><a class="btn primary" :href="sheet ? '#mochila/' + s.id : '#criar'"
+          ><a
+            v-if="sheet"
+            class="btn primary"
+            :href="sheet ? '#mochila/' + s.id : '#criar'"
             >Receber na mochila</a
           ></template
         >

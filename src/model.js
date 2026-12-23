@@ -186,6 +186,7 @@ export function receive(s, m, origin) {
   m.box = s.team.filter((x) => !x.box).length >= 6 ? s.boxes[0] : "";
   m.history.push(date() + " · " + origin);
   s.team.push(m);
+  if (s.deferred) delete s.deferred;
   if (!s.partner) s.partner = m.id;
   record(s, m.sid, 2, m.fid);
 }

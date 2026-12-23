@@ -4,7 +4,7 @@ test("Mestre, segredo, captura, entrega e projeção do jogador", async ({
   page: p,
 }) => {
   await p.route("https://raw.githubusercontent.com/**", (r) => r.abort());
-  await p.goto("/");
+  await p.goto("/#ficha");
   await p.waitForSelector("header");
   const a = { ...blank(), name: "Yuri" },
     b = { ...blank(), name: "Lia" };

@@ -1,3 +1,4 @@
+import { importSheet } from "./fixtures.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -71,8 +72,8 @@ test("isolamento, dois dispositivos, conflitos, convite, cancelamento e idempot�
   y.notes = "SEGREDO";
   item(x, 17, 2, "Inicial");
   record(x, 767, 2, 767);
-  call(a, "save", { sheet: x });
-  call(b, "save", { sheet: y });
+  importSheet(call, a, a, x);
+  importSheet(call, a, b, y);
   assert.throws(() => call(a, "save", { sheet: { ...y, rev: 1 } }));
   assert.throws(() => call(b, "save", { sheet: { ...x, rev: 1 } }));
   assert(!JSON.stringify(call(a, "state")).includes("SEGREDO"));
@@ -133,7 +134,7 @@ test("depósito, permissão de saque, recompensa, notas do mestre e revogação"
   const s = blank();
   s.name = "Ana";
   item(s, 17, 2, "Início");
-  call(player, "save", { sheet: s });
+  importSheet(call, gm, player, s);
   const id = s.id;
   call(gm, "gmNotes", { body: "plano oculto" });
   const cfg = { ...config(), vault: true };

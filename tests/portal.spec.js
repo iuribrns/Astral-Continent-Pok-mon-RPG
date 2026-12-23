@@ -1,3 +1,5 @@
+import { config } from "../src/model.js";
+import { approve, choose } from "./flow.js";
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 test.beforeEach(async ({ page }) => {
@@ -8,7 +10,7 @@ test.beforeEach(async ({ page }) => {
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"/>',
     }),
   );
-  await page.goto("/");
+  await page.goto("/#criar");
   await expect(
     page.getByRole("heading", { name: "Criar ficha" }),
   ).toBeVisible();
@@ -19,15 +21,14 @@ test.beforeEach(async ({ page }) => {
 });
 async function wizard(p, name, first = true) {
   await p.getByPlaceholder("Ex. Yuri").fill(name);
-  if (first) await p.getByText("Escolher Wimpod", { exact: true }).click();
+  if (first) await choose(p);
   for (const text of ["Continuar", "Continuar"])
     await p.getByRole("button", { name: text }).click();
   if (first) {
-    await p.getByLabel("Nível").fill("30");
-    await p.getByLabel("Quantidade").fill("2");
+    await p.getByRole("button", { name: "Pesquisador" }).click();
   }
   await p.getByRole("button", { name: "Revisar" }).click();
-  await p.getByRole("button", { name: "Criar e abrir ficha" }).click();
+  await approve(p);
   await expect(
     p.getByRole("heading", { name: "Ficha do treinador" }),
   ).toBeVisible();
@@ -91,6 +92,11 @@ test("Yuri, poções, evolução, fichas independentes e PC", async ({
   page: p,
 }) => {
   test.setTimeout(65000);
+  await p.evaluate(
+    (data) => (localStorage["astral:journal:v1"] = JSON.stringify(data)),
+    { version: 2, sheets: [], config: { ...config(), entry: { level: 30 } } },
+  );
+  await p.reload();
   await wizard(p, "Yuri");
   await p.reload();
   await p.locator(".mon").first().click();

@@ -4,6 +4,7 @@ import Passport from "./Passport.vue";
 import { view } from "./session";
 import Roles from "./Roles.vue";
 import { bonds } from "./partners";
+import { terms, kits } from "./admission";
 import Kits from "./Kits.vue";
 import { pack, unpack, legacy } from "./archive";
 import Vault from "./Vault.vue";
@@ -33,6 +34,7 @@ import {
   pretty,
   select,
 } from "./state";
+const invitationURL = location.origin + location.pathname + "#convite/";
 const s = sheet.value,
   c = app.config;
 const day = ref(date()),
@@ -121,6 +123,21 @@ async function upload(file, map) {
     fail(e);
   }
 }
+function saveRules() {
+  try {
+    const list = kits(c);
+    if (
+      new Set(list.map((k) => k.name)).size !== list.length ||
+      list.some((k) => !k.name.trim())
+    )
+      throw Error("Use nomes únicos e preenchidos para os kits.");
+    terms(c, c.requireKit ? list[0]?.name : undefined);
+    for (const k of list) terms(c, k.name);
+    save("config");
+  } catch {
+    notify("Confira o nível, saldo, insígnias, chances e kits disponíveis.");
+  }
+}
 function mark(e) {
   if (!gm.value) return;
   const label = prompt("Nome do marcador visível ao grupo");
@@ -146,7 +163,9 @@ function exportData(privateCopy) {
       {
         sheets: app.sheets,
         config: c,
-        ...(!cloud.value && privateCopy ? { world: app.world } : {}),
+        ...(!cloud.value && privateCopy
+          ? { world: app.world, submissions: app.submissions }
+          : {}),
       },
       privateCopy,
     ),
@@ -226,6 +245,7 @@ async function apply() {
   try {
     const snapshot = {
       config: restore.value.config,
+      submissions: restore.value.submissions ?? app.submissions,
       world: restore.value.world || app.world,
       sheets,
     };
@@ -313,7 +333,9 @@ function end() {
         Gerar convite individual
       </button>
       <div class="line" v-for="a in app.invites" :key="a.code">
-        <code>{{ a.code }}</code><small v-if="a.expires"
+        <code>{{ a.code }}</code><a :href="invitationURL + a.code"
+          >Link individual</a
+        ><small v-if="a.expires"
           >Até {{ new Date(a.expires).toLocaleDateString() }}</small
         ><button @click="send('revoke', { code: a.code })">Revogar</button>
       </div></template
@@ -363,7 +385,7 @@ function end() {
     <label class="check" v-for="p in powers" :key="p"
       ><input type="checkbox" v-model="c.powers" :value="p" />{{ p }}</label
     >
-    <button class="primary" @click="save('config')">Salvar campanha</button>
+    <button class="primary" @click="saveRules">Salvar campanha</button>
   </div>
   <div class="card stack" v-else-if="tool === 'backup'">
     <h2>Cópia de segurança</h2>
