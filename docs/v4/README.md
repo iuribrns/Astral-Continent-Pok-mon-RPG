@@ -1,6 +1,6 @@
 # Expedições de Astral · relatório local da v4
 
-Base `0a22ff5`. A versão pública permanece na v3. As imagens desta pasta mostram uma mesa fictícia. O [README](../../README.md) reúne instalação, convites e o roteiro da primeira sessão.
+Base `0a22ff5`. A edição estática da v4 foi publicada no GitHub Pages a partir de `711e7e0`, com distribuição em `ee0256b`. As imagens desta pasta mostram uma mesa fictícia. O [README](../../README.md) reúne instalação, convites e o roteiro da primeira sessão.
 
 | Tela       | Computador · 1440 px              | Celular · 390 px                  |
 | ---------- | --------------------------------- | --------------------------------- |
@@ -78,4 +78,4 @@ O modo online remoto precisa de hospedagem Node com HTTPS, volume persistente e 
 
 O mestre conduz dano, pré-requisitos narrativos e efeitos condicionais. Há um selvagem por tentativa. Lotes narrativos geram encontros separados. Criações de laboratório são referências de campanha e ainda não substituem as regras ou os identificadores oficiais usados pela ficha. A seleção em edição permanece ao navegar pelo caderno. Para recuperação após recarregar, salve o modelo ou confirme a equipe. A restauração do arquivo administrativo em outro servidor exige o backup do banco para recuperar as contas.
 
-Não executados nesta rodada por ausência de ambiente ou escopo de produção — dispositivos físicos, leitores de tela reais, Firefox, Safari, testes de carga e interrupções longas, implantação pública e migração de dados reais. O ensaio em memória de scripts/demo-expedition.mjs passou com aprovação de Yuri e Wimpod, missão em Eylinni, pista para dois jogadores, captura, cinco Poké Bolas e três Poções só para Yuri, memória e diário coletivo. A interface foi testada em cenários separados. A sessão inteira não foi conduzida por pessoas reais.
+Não executados nesta rodada por ausência de ambiente ou escopo de produção — dispositivos físicos, leitores de tela reais, Firefox, Safari, testes de carga e interrupções longas, implantação do servidor de contas e migração de dados reais. O ensaio em memória de scripts/demo-expedition.mjs passou com aprovação de Yuri e Wimpod, missão em Eylinni, pista para dois jogadores, captura, cinco Poké Bolas e três Poções só para Yuri, memória e diário coletivo. A interface foi testada em cenários separados. A sessão inteira não foi conduzida por pessoas reais.

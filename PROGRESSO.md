@@ -85,3 +85,9 @@ Base 0a22ff5 de portal-astral, sem alterações pendentes. Branch local expedico
 - Implementados os três índices de Dex, a Bolsa e o construtor, os cinco modelos de área, ajuste de faixas, 1d30 físico e digital, rastros, prévia e correções do mestre, bloqueio de equipes, captura e histórico. O mural vincula locais, NPCs e missões por visibilidade e oculta objetivos privados.
 - Testes com personagens fictícios, cobertura e comandos estão no [relatório da v4](docs/v4/README.md). As verificações locais incluem 26 casos Node, 56 casos de navegador, simulação HTTP privada, auditorias de catálogo e imagens e execução sob o caminho do Pages. A v3 segue publicada.
 - Próximas tarefas técnicas para ampliar o escopo legado são agrupar vários selvagens em uma rodada com captura por ID e integrar as criações do laboratório às regras de ficha. O serviço compartilhado remoto ainda depende de hospedagem persistente e HTTPS.
+
+## v4 · publicação autorizada
+
+A branch portal-astral recebeu o código 711e7e0. A branch gh-pages recebeu a compilação estática ee0256b, com armazenamento no navegador. O servidor privado e os dados dos jogadores ficaram fora da publicação.
+
+A verificação em Chromium com largura de 390 px confirmou o HTML publicado e o portal. Foram testadas as buscas por Poção, Prankster, Wimpod e Pecharunt, a Lore, a preparação de expedição e o aviso de ficha necessária na Bolsa. O teste não gravou ficha no site.

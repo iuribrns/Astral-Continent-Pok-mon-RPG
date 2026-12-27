@@ -2,9 +2,11 @@
 
 Auxiliar de RPG de mesa em português. [Ficha](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/#ficha) · [Pokédex](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/#pokedex) · [Lore](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/#lore)
 
-## Expedições v4 · em desenvolvimento local
+## Expedições v4 · publicada no GitHub Pages
 
-[Relatório de cobertura, telas e limites](docs/v4/README.md). A v4 usa a mesma instalação local e o mesmo servidor privado descritos abaixo. O GitHub Pages continua com a v3. Para jogar com contas separadas, siga a seção **Servidor privado opcional**. Uma campanha corresponde a um arquivo SQLite.
+[Relatório de cobertura, telas e limites](docs/v4/README.md). A v4 usa a mesma instalação local e o mesmo servidor privado descritos abaixo. O GitHub Pages disponibiliza a edição com armazenamento no navegador. Para jogar com contas separadas, siga a seção **Servidor privado opcional**. Uma campanha corresponde a um arquivo SQLite.
+
+[Dex de Itens](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/#dex/itens) · [Dex de Habilidades](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/#dex/habilidades) · [Dex de Brilhantes](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/#dex/brilhantes) · [Bolsa](https://iuribrns.github.io/Astral-Continent-Pok-mon-RPG/#bolsa)
 
 ### Primeira sessão
 
